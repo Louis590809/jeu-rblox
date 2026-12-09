@@ -14,6 +14,11 @@ Quand on veut que l'agent IA implémente des idées, il suffit de lui dire :
 
 ---
 
+## Corrections & Ajustements
+<!-- Note ici les retouches à faire sur l'existant : HUD, visuels, sensations, textes, équilibrage -->
+<!-- Format conseillé : - [ ] [Zone] Ce qui ne va pas -> Ce qu'on veut à la place -->
+- [ ] *(Écris une correction ici)*
+
 ## Armes & Équilibrage
 <!-- Exemples : nouvelles armes, accessoires, skins, recul, dégâts, grenades -->
 - [ ] *(Écris ton idée ici)*
