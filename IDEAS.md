@@ -17,7 +17,8 @@ Quand on veut que l'agent IA implémente des idées, il suffit de lui dire :
 ## Corrections & Ajustements
 <!-- Note ici les retouches à faire sur l'existant : HUD, visuels, sensations, textes, équilibrage -->
 <!-- Format conseillé : - [ ] [Zone] Ce qui ne va pas -> Ce qu'on veut à la place -->
-- [ ] *(Écris une correction ici)*
+- [ ] [HUD] Trouver et valider un style de HUD qui nous plaît
+- [ ] [Arsenal] Faire en sorte que les armes sélectionnées s'affichent dans l'arsenal
 
 ## Armes & Équilibrage
 <!-- Exemples : nouvelles armes, accessoires, skins, recul, dégâts, grenades -->
@@ -37,7 +38,7 @@ Quand on veut que l'agent IA implémente des idées, il suffit de lui dire :
 
 ## Bugs à corriger
 <!-- Note ici ce qui ne marche pas bien pendant vos tests dans Roblox Studio -->
-- [ ] *(Signale un bug ici)*
+- [ ] [Viewmodel / Main] La main n'est pas réaliste : elle apparaît à l'envers
 
 ## Idées en vrac
 <!-- Tout ce qui vous passe par la tête sans réfléchir à la catégorie -->
