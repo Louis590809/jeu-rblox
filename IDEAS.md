@@ -1,0 +1,39 @@
+# Boîte à Idées — Projet FPS Roblox
+
+Ce fichier sert à noter **à la main** toutes nos idées d'améliorations, nouvelles mécaniques, armes, ajustements ou bugs.
+Quand on veut que l'agent IA implémente des idées, il suffit de lui dire :
+> *« Lis `IDEAS.md` et implémente les nouvelles idées cochées / prioritaires »*
+
+---
+
+## Comment écrire ici ?
+- Ajoute une ligne avec `- [ ]` pour chaque nouvelle idée.
+- Quand une idée est implémentée dans le jeu, elle passe en `- [x]`.
+- Tu peux ajouter une priorité si besoin : `[Urgent]`, `[Moyen]`, `[Plus tard]`.
+- Si vous éditez ce fichier directement sur GitHub (icône crayon ✏️), pensez à faire `git pull` en local avant de coder.
+
+---
+
+## Armes & Équilibrage
+<!-- Exemples : nouvelles armes, accessoires, skins, recul, dégâts, grenades -->
+- [ ] *(Écris ton idée ici)*
+
+## Mouvements & Gameplay
+<!-- Exemples : double saut, crouch/accroupi, killstreaks, réanimation, régénération de vie auto -->
+- [ ] *(Écris ton idée ici)*
+
+## Modes de jeu & Map
+<!-- Exemples : Match à mort par équipe (TDM), Domination, système de manches, tableau des scores (Tab), spawns dynamiques -->
+- [ ] *(Écris ton idée ici)*
+
+## Interface (HUD), Effets visuels & Sons
+<!-- Exemples : sons de tir/rechargement/hitmarker, killcam, minimap, menu de sélection de classe, animations -->
+- [ ] *(Écris ton idée ici)*
+
+## Bugs à corriger
+<!-- Note ici ce qui ne marche pas bien pendant vos tests dans Roblox Studio -->
+- [ ] *(Signale un bug ici)*
+
+## Idées en vrac
+<!-- Tout ce qui vous passe par la tête sans réfléchir à la catégorie -->
+- [ ] *(Idée libre ici)*
