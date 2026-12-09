@@ -1,0 +1,296 @@
+--!strict
+
+export type GameMode = "TDM" | "FFA"
+export type BotDifficulty = "Recruit" | "Regular" | "Veteran"
+export type MatchPhase = "ModeSelect" | "Countdown" | "InProgress" | "MatchEnd"
+export type TeamId = "TaskForce" | "OpFor" | "FFA"
+
+export type ModeDefinition = {
+	Id: GameMode,
+	DisplayName: string,
+	ShortName: string,
+	Description: string,
+	ScoreLimit: number,
+	DurationSeconds: number,
+	RespawnDelay: number,
+	DefaultCombatants: number,
+}
+
+export type DifficultySettings = {
+	Id: BotDifficulty,
+	DisplayName: string,
+	ReactionDelay: number,
+	SpreadDeg: number,
+	DetectionRange: number,
+	BurstShots: number,
+	FireRateScale: number,
+	MoveSpeed: number,
+	StrafeChance: number,
+}
+
+export type MatchStatePayload = {
+	Phase: MatchPhase,
+	Mode: GameMode,
+	TimeRemaining: number,
+	ScoreLimit: number,
+	TeamScores: {
+		TaskForce: number,
+		OpFor: number,
+	},
+	LeaderName: string,
+	LeaderScore: number,
+	WinnerText: string,
+	WinnerTeam: TeamId,
+	MvpName: string,
+	MvpKills: number,
+	Difficulty: BotDifficulty,
+	TotalCombatants: number,
+	CountdownRemaining: number,
+}
+
+export type ScoreboardEntry = {
+	Id: string,
+	Name: string,
+	Team: TeamId,
+	IsBot: boolean,
+	IsAlive: boolean,
+	Kills: number,
+	Deaths: number,
+	Score: number,
+	Streak: number,
+}
+
+export type KillFeedPayload = {
+	KillerName: string,
+	KillerTeam: TeamId,
+	VictimName: string,
+	VictimTeam: TeamId,
+	WeaponId: string,
+	IsHeadshot: boolean,
+}
+
+export type StartMatchPayload = {
+	Mode: GameMode,
+	TotalCombatants: number,
+	Difficulty: BotDifficulty,
+}
+
+export type SoundPreset = {
+	SoundId: string,
+	Volume: number,
+	PlaybackSpeed: number,
+	RollOffMaxDistance: number?,
+}
+
+local Modes: { [GameMode]: ModeDefinition } = {
+	TDM = {
+		Id = "TDM",
+		DisplayName = "Match à Mort par Équipe",
+		ShortName = "MME",
+		Description = "Task Force vs OpFor. Première équipe à 40 éliminations.",
+		ScoreLimit = 40,
+		DurationSeconds = 300,
+		RespawnDelay = 2.5,
+		DefaultCombatants = 10,
+	},
+	FFA = {
+		Id = "FFA",
+		DisplayName = "Mêlée Générale",
+		ShortName = "FFA",
+		Description = "Chacun pour soi. Premier combattant à 25 éliminations.",
+		ScoreLimit = 25,
+		DurationSeconds = 300,
+		RespawnDelay = 2.0,
+		DefaultCombatants = 8,
+	},
+}
+
+local Difficulties: { [BotDifficulty]: DifficultySettings } = {
+	Recruit = {
+		Id = "Recruit",
+		DisplayName = "Recrue",
+		ReactionDelay = 0.55,
+		SpreadDeg = 5.2,
+		DetectionRange = 95,
+		BurstShots = 3,
+		FireRateScale = 0.62,
+		MoveSpeed = 14,
+		StrafeChance = 0.25,
+	},
+	Regular = {
+		Id = "Regular",
+		DisplayName = "Régulier",
+		ReactionDelay = 0.30,
+		SpreadDeg = 3.0,
+		DetectionRange = 135,
+		BurstShots = 5,
+		FireRateScale = 0.85,
+		MoveSpeed = 16,
+		StrafeChance = 0.50,
+	},
+	Veteran = {
+		Id = "Veteran",
+		DisplayName = "Vétéran",
+		ReactionDelay = 0.16,
+		SpreadDeg = 1.6,
+		DetectionRange = 175,
+		BurstShots = 7,
+		FireRateScale = 1.0,
+		MoveSpeed = 17.5,
+		StrafeChance = 0.75,
+	},
+}
+
+local Teams = {
+	TaskForce = {
+		Id = "TaskForce" :: TeamId,
+		DisplayName = "TASK FORCE 141",
+		ShortName = "TF141",
+		Color = Color3.fromRGB(68, 158, 255),
+		TorsoColor = Color3.fromRGB(45, 92, 148),
+		AccentColor = Color3.fromRGB(165, 208, 255),
+	},
+	OpFor = {
+		Id = "OpFor" :: TeamId,
+		DisplayName = "OPFOR",
+		ShortName = "OPFOR",
+		Color = Color3.fromRGB(238, 86, 74),
+		TorsoColor = Color3.fromRGB(145, 52, 46),
+		AccentColor = Color3.fromRGB(255, 175, 165),
+	},
+	FFA = {
+		Id = "FFA" :: TeamId,
+		DisplayName = "MERCENAIRES",
+		ShortName = "FFA",
+		Color = Color3.fromRGB(245, 198, 72),
+		TorsoColor = Color3.fromRGB(82, 88, 96),
+		AccentColor = Color3.fromRGB(255, 224, 130),
+	},
+}
+
+-- Sons configurables : utilisent des assets locaux intégrés Roblox par défaut (zéro erreur de droits)
+-- Remplacez par vos propres "rbxassetid://..." du Creator Store si souhaité.
+local Sounds: { [string]: SoundPreset } = {
+	Fire_M4A1 = {
+		SoundId = "rbxasset://sounds/snap.wav",
+		Volume = 0.55,
+		PlaybackSpeed = 1.18,
+		RollOffMaxDistance = 170,
+	},
+	Fire_MP5 = {
+		SoundId = "rbxasset://sounds/snap.wav",
+		Volume = 0.45,
+		PlaybackSpeed = 1.55,
+		RollOffMaxDistance = 140,
+	},
+	Fire_INTERVENTION = {
+		SoundId = "rbxasset://sounds/Launching rocket.wav",
+		Volume = 0.72,
+		PlaybackSpeed = 1.65,
+		RollOffMaxDistance = 240,
+	},
+	Reload = {
+		SoundId = "rbxasset://sounds/switch.wav",
+		Volume = 0.42,
+		PlaybackSpeed = 0.95,
+	},
+	Equip = {
+		SoundId = "rbxasset://sounds/clickfast.wav",
+		Volume = 0.35,
+		PlaybackSpeed = 0.9,
+	},
+	Slide = {
+		SoundId = "rbxasset://sounds/button.wav",
+		Volume = 0.3,
+		PlaybackSpeed = 0.55,
+	},
+	Hitmarker = {
+		SoundId = "rbxasset://sounds/clickfast.wav",
+		Volume = 0.55,
+		PlaybackSpeed = 1.75,
+	},
+	Headshot = {
+		SoundId = "rbxasset://sounds/electronicpingshort.wav",
+		Volume = 0.65,
+		PlaybackSpeed = 1.6,
+	},
+	KillConfirm = {
+		SoundId = "rbxasset://sounds/electronicpingshort.wav",
+		Volume = 0.7,
+		PlaybackSpeed = 1.15,
+	},
+	CountdownTick = {
+		SoundId = "rbxasset://sounds/clickfast.wav",
+		Volume = 0.45,
+		PlaybackSpeed = 1.1,
+	},
+	MatchStart = {
+		SoundId = "rbxasset://sounds/electronicpingshort.wav",
+		Volume = 0.65,
+		PlaybackSpeed = 0.85,
+	},
+	MatchEnd = {
+		SoundId = "rbxasset://sounds/victory.wav",
+		Volume = 0.6,
+		PlaybackSpeed = 1.0,
+	},
+}
+
+local GameConfig = {
+	Modes = Modes,
+	Difficulties = Difficulties,
+	Teams = Teams,
+	Sounds = Sounds,
+
+	CombatantOptions = { 4, 6, 8, 10, 12 },
+
+	Match = {
+		CountdownSeconds = 3,
+		PostMatchSeconds = 8,
+		PointsPerKill = 100,
+		PointsHeadshotBonus = 50,
+		SpawnProtectionSeconds = 1.5,
+	},
+
+	HealthRegen = {
+		DelaySeconds = 4.5,
+		HealPerSecond = 25,
+		MaxHealth = 100,
+	},
+
+	Movement = {
+		SlideCancelMinElapsed = 0.12,
+		SlideCancelCooldown = 0.25,
+	},
+
+	BotNames = {
+		"Ghost",
+		"Soap",
+		"Price",
+		"Roach",
+		"Frost",
+		"Sandman",
+		"Viper",
+		"Nomad",
+		"Spectre",
+		"Makarov",
+		"Yuri",
+		"Falcon",
+	},
+}
+
+function GameConfig.GetMode(modeId: string): ModeDefinition?
+	if modeId == "TDM" or modeId == "FFA" then
+		return Modes[modeId]
+	end
+	return nil
+end
+
+function GameConfig.GetDifficulty(diffId: string): DifficultySettings?
+	if diffId == "Recruit" or diffId == "Regular" or diffId == "Veteran" then
+		return Difficulties[diffId]
+	end
+	return nil
+end
+
+return GameConfig

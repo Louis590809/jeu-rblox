@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
+local AudioManager = require(script.Parent.AudioManager)
 local FPSState = require(script.Parent.FPSState)
 
 type CombatFeedbackPayload = WeaponConfig.CombatFeedbackPayload
@@ -379,6 +380,15 @@ local function formatSlots(activeSlot: number): string
 end
 
 local function applySnapshotToHUD(snap: Snapshot): ()
+	local showCombatHud = (snap.MatchPhase == "InProgress" or snap.MatchPhase == "Countdown")
+	reticleRoot.Visible = (snap.MatchPhase == "InProgress")
+	healthPanel.Visible = showCombatHud
+	ammoPanel.Visible = showCombatHud
+	if not showCombatHud then
+		reloadBanner.Visible = false
+		vignetteStroke.Transparency = 1
+	end
+
 	local stats = WeaponConfig.Weapons[snap.WeaponId]
 
 	weaponNameLabel.Text = string.upper(stats.DisplayName)
@@ -419,7 +429,9 @@ local function applySnapshotToHUD(snap: Snapshot): ()
 		centerDot.BackgroundTransparency = 0.1
 	end
 
-	if snap.IsReloading then
+	if not showCombatHud then
+		reloadBanner.Visible = false
+	elseif snap.IsReloading then
 		reloadBanner.Visible = true
 		reloadTextLabel.Text = "RECHARGEMENT..."
 		reloadTextLabel.TextColor3 = Color3.fromRGB(245, 210, 95)
@@ -488,7 +500,15 @@ combatFeedbackRemote.OnClientEvent:Connect(function(rawPayload: unknown)
 	local payload = rawPayload :: CombatFeedbackPayload
 	local isKill = (payload.Kind == "Kill")
 	triggerHitmarker(isKill, payload.IsHeadshot)
+
+	if payload.IsHeadshot then
+		AudioManager.Play2D("Headshot")
+	else
+		AudioManager.Play2D("Hitmarker")
+	end
+
 	if isKill then
+		AudioManager.Play2D("KillConfirm")
 		showEliminationBanner(payload.VictimName, payload.IsHeadshot)
 	end
 end)

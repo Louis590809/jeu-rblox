@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
+local MatchRegistry = require(script.Parent.MatchRegistry)
 
 type WeaponId = WeaponConfig.WeaponId
 type WeaponStats = WeaponConfig.WeaponStats
@@ -121,32 +122,6 @@ local function getAliveHumanoid(character: Model?): Humanoid?
 	return nil
 end
 
-local function isFriendlyTarget(shooter: Player, shooterCharacter: Model, victimModel: Model): boolean
-	local victimPlayer = Players:GetPlayerFromCharacter(victimModel)
-	if victimPlayer == shooter then
-		return true
-	end
-
-	if victimPlayer ~= nil then
-		if not shooter.Neutral and not victimPlayer.Neutral then
-			if shooter.Team ~= nil and victimPlayer.Team ~= nil and shooter.Team == victimPlayer.Team then
-				return true
-			end
-			if shooter.TeamColor == victimPlayer.TeamColor and shooter.Team ~= nil then
-				return true
-			end
-		end
-	end
-
-	local shooterTeamAttr = shooterCharacter:GetAttribute("Team")
-	local victimTeamAttr = victimModel:GetAttribute("Team")
-	if shooterTeamAttr ~= nil and victimTeamAttr ~= nil and shooterTeamAttr == victimTeamAttr then
-		return true
-	end
-
-	return false
-end
-
 local function findTargetHumanoidModel(hitInstance: Instance): (Model?, Humanoid?)
 	local current: Instance? = hitInstance
 	while current ~= nil and current ~= Workspace do
@@ -209,6 +184,10 @@ local function performPenetratingRaycast(
 end
 
 local function onShootRequested(player: Player, rawOrigin: unknown, rawDirection: unknown): ()
+	if MatchRegistry.Phase ~= "InProgress" then
+		return
+	end
+
 	if typeof(rawOrigin) ~= "Vector3" or typeof(rawDirection) ~= "Vector3" then
 		return
 	end
@@ -259,6 +238,11 @@ local function onShootRequested(player: Player, rawOrigin: unknown, rawDirection
 		return
 	end
 
+	-- Tirer retire immédiatement la protection de spawn
+	if character:GetAttribute("SpawnProtected") == true then
+		character:SetAttribute("SpawnProtected", false)
+	end
+
 	-- Consommation autoritaire de la munition
 	state.LastFireClock = now
 	ammo.MagAmmo -= 1
@@ -275,23 +259,16 @@ local function onShootRequested(player: Player, rawOrigin: unknown, rawDirection
 		local victimModel, victimHumanoid = findTargetHumanoidModel(rayResult.Instance)
 		if victimModel ~= nil and victimHumanoid ~= nil and victimHumanoid.Health > 0 then
 			hitFlesh = true
-			if not isFriendlyTarget(player, character, victimModel) then
-				local isHeadshot = (rayResult.Instance.Name == "Head")
-				local rawDamage = if isHeadshot
-					then stats.Damage * stats.HeadshotMultiplier
-					else stats.Damage
-				local finalDamage = math.max(1, math.round(rawDamage))
+			local isHeadshot = (rayResult.Instance.Name == "Head")
+			local rawDamage = if isHeadshot
+				then stats.Damage * stats.HeadshotMultiplier
+				else stats.Damage
 
-				local healthBefore = victimHumanoid.Health
-				victimHumanoid:SetAttribute("LastAttackerUserId", player.UserId)
-				victimHumanoid:TakeDamage(finalDamage)
-				local wasEliminated = (healthBefore > 0 and victimHumanoid.Health <= 0)
+			local hitApplied, wasEliminated, finalDamage =
+				MatchRegistry.ApplyDamage(character, victimModel, rawDamage, stats.Id, isHeadshot)
 
-				local victimPlayer = Players:GetPlayerFromCharacter(victimModel)
-				local victimDisplayName = if victimPlayer ~= nil
-					then victimPlayer.DisplayName
-					else victimModel.Name
-
+			if hitApplied then
+				local victimDisplayName = MatchRegistry.GetDisplayNameFromModel(victimModel)
 				local feedback: CombatFeedbackPayload = {
 					Kind = if wasEliminated then "Kill" else "Hit",
 					IsHeadshot = isHeadshot,
@@ -303,15 +280,19 @@ local function onShootRequested(player: Player, rawOrigin: unknown, rawDirection
 		end
 	end
 
-	-- Réplication visuelle légère aux autres clients (effets créés côté client uniquement)
+	-- Réplication visuelle et sonore aux autres clients
 	for _, otherPlayer in Players:GetPlayers() do
 		if otherPlayer ~= player then
-			bulletFXRemote:FireClient(otherPlayer, origin, endPosition, hitNormal, hitFlesh)
+			bulletFXRemote:FireClient(otherPlayer, origin, endPosition, hitNormal, hitFlesh, stats.Id)
 		end
 	end
 end
 
 local function onReloadRequested(player: Player): ()
+	if MatchRegistry.Phase ~= "InProgress" then
+		return
+	end
+
 	local state = playerStates[player]
 	if state == nil or state.IsReloading then
 		return

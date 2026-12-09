@@ -26,6 +26,18 @@
         },
         "BulletFX": {
           "$className": "RemoteEvent"
+        },
+        "MatchStateUpdate": {
+          "$className": "RemoteEvent"
+        },
+        "ScoreboardUpdate": {
+          "$className": "RemoteEvent"
+        },
+        "KillFeedUpdate": {
+          "$className": "RemoteEvent"
+        },
+        "StartMatchRequest": {
+          "$className": "RemoteEvent"
         }
       }
     },

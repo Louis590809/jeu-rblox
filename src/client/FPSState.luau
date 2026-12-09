@@ -1,9 +1,11 @@
 --!strict
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 
 export type WeaponId = WeaponConfig.WeaponId
+export type MatchPhase = GameConfig.MatchPhase
 
 export type Snapshot = {
 	WeaponId: WeaponId,
@@ -16,6 +18,7 @@ export type Snapshot = {
 	CurrentSpreadDeg: number,
 	IsSprinting: boolean,
 	IsSliding: boolean,
+	MatchPhase: MatchPhase,
 }
 
 export type Listener = (snapshot: Snapshot) -> ()
@@ -31,6 +34,7 @@ local currentSnapshot: Snapshot = {
 	CurrentSpreadDeg = WeaponConfig.Weapons.M4A1.Spread.BaseDeg,
 	IsSprinting = false,
 	IsSliding = false,
+	MatchPhase = "ModeSelect",
 }
 
 local listeners: { Listener } = {}

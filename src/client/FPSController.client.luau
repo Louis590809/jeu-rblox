@@ -6,12 +6,15 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
+local AudioManager = require(script.Parent.AudioManager)
 local FPSState = require(script.Parent.FPSState)
 
 type WeaponId = WeaponConfig.WeaponId
 type WeaponStats = WeaponConfig.WeaponStats
 type AmmoSyncPayload = WeaponConfig.AmmoSyncPayload
+type MatchStatePayload = GameConfig.MatchStatePayload
 
 local RENDER_STEP_NAME = "CoD_FPSController_Render"
 local SPRINT_FOV_BONUS = 5.0
@@ -25,6 +28,7 @@ local reloadRemote = remotesFolder:WaitForChild("Reload") :: RemoteEvent
 local switchWeaponRemote = remotesFolder:WaitForChild("SwitchWeapon") :: RemoteEvent
 local ammoUpdateRemote = remotesFolder:WaitForChild("AmmoUpdate") :: RemoteEvent
 local bulletFXRemote = remotesFolder:WaitForChild("BulletFX") :: RemoteEvent
+local matchStateRemote = remotesFolder:WaitForChild("MatchStateUpdate") :: RemoteEvent
 
 local clientFxFolder: Folder = (function(): Folder
 	local existing = Workspace:FindFirstChild("FPS_ClientFX")
@@ -51,14 +55,17 @@ local pendingRecoilPitch = 0
 local pendingRecoilYaw = 0
 local accumulatedRecoilPitch = 0
 
--- État du slide
+-- État du slide & slide cancel
 local isSliding = false
+local slideStartTime = 0
 local slideEndTime = 0
 local nextSlideAllowedTime = 0
 local slideDirection = Vector3.zero
 local activeSlideVelocity: LinearVelocity? = nil
 local activeSlideAttachment: Attachment? = nil
 local currentCameraYOffset = 0
+local defaultJumpPower: number? = nil
+local defaultJumpHeight: number? = nil
 
 -- Viewmodel procédural 1re personne
 type ViewmodelRig = {
@@ -70,12 +77,16 @@ local viewmodel: ViewmodelRig? = nil
 local recoilKickZ = 0
 local walkBobTime = 0
 
--- Connexions liées au personnage courant (nettoyées à chaque mort/respawn)
+-- Connexions liées au personnage courant
 local characterConnections: { RBXScriptConnection } = {}
 
 local function getCurrentWeapon(): WeaponStats
 	local snap = FPSState.Get()
 	return WeaponConfig.Weapons[snap.WeaponId]
+end
+
+local function isGameplayActive(): boolean
+	return FPSState.Get().MatchPhase == "InProgress"
 end
 
 local function getAliveCharacterAndHumanoid(): (Model?, Humanoid?, BasePart?)
@@ -217,9 +228,53 @@ local function stopSlide(): ()
 	end
 end
 
-local function tryStartSlide(): ()
+local function cancelSlide(triggerJump: boolean): ()
+	if not isSliding then
+		return
+	end
+
 	local now = os.clock()
-	if isSliding or now < nextSlideAllowedTime then
+	if (now - slideStartTime) < GameConfig.Movement.SlideCancelMinElapsed then
+		return
+	end
+
+	local _, humanoid, rootPart = getAliveCharacterAndHumanoid()
+	stopSlide()
+	nextSlideAllowedTime = now + GameConfig.Movement.SlideCancelCooldown
+	currentCameraYOffset = 0
+
+	if humanoid ~= nil then
+		humanoid.CameraOffset = Vector3.zero
+		if triggerJump and humanoid.FloorMaterial ~= Enum.Material.Air then
+			humanoid.Jump = true
+		end
+	end
+
+	if rootPart ~= nil and not triggerJump then
+		-- Laisse une transition fluide vers la vitesse normale sans glissade résiduelle
+		local vel = rootPart.AssemblyLinearVelocity
+		local stats = getCurrentWeapon()
+		local targetPlanarSpeed = if isSprintHeld then stats.SprintSpeed else stats.WalkSpeed
+		local flat = Vector3.new(vel.X, 0, vel.Z)
+		if flat.Magnitude > targetPlanarSpeed then
+			local clamped = flat.Unit * targetPlanarSpeed
+			rootPart.AssemblyLinearVelocity = Vector3.new(clamped.X, vel.Y, clamped.Z)
+		end
+	end
+end
+
+local function tryStartSlide(): ()
+	if not isGameplayActive() then
+		return
+	end
+
+	local now = os.clock()
+	if isSliding then
+		cancelSlide(false)
+		return
+	end
+
+	if now < nextSlideAllowedTime then
 		return
 	end
 
@@ -250,6 +305,7 @@ local function tryStartSlide(): ()
 	end
 	slideDirection = flatDir.Unit
 	isSliding = true
+	slideStartTime = now
 	slideEndTime = now + WeaponConfig.Movement.SlideDuration
 	nextSlideAllowedTime = now + WeaponConfig.Movement.SlideCooldown
 
@@ -272,6 +328,8 @@ local function tryStartSlide(): ()
 	activeSlideAttachment = attachment
 	activeSlideVelocity = linVel
 
+	AudioManager.Play2D("Slide")
+
 	local snap = FPSState.Get()
 	snap.IsSliding = true
 	snap.IsSprinting = false
@@ -279,6 +337,10 @@ local function tryStartSlide(): ()
 end
 
 local function requestReload(): ()
+	if not isGameplayActive() then
+		return
+	end
+
 	local snap = FPSState.Get()
 	local stats = getCurrentWeapon()
 	if snap.IsReloading then
@@ -289,10 +351,16 @@ local function requestReload(): ()
 	end
 
 	isAdsHeld = false
+	AudioManager.Play2D("Reload")
 	reloadRemote:FireServer()
 end
 
 local function switchWeaponSlot(slot: number): ()
+	local phase = FPSState.Get().MatchPhase
+	if phase ~= "InProgress" and phase ~= "Countdown" then
+		return
+	end
+
 	local targetStats = WeaponConfig.GetBySlot(slot)
 	if targetStats == nil then
 		return
@@ -314,6 +382,7 @@ local function switchWeaponSlot(slot: number): ()
 	applyViewmodelAppearance(targetStats)
 	FPSState.Notify()
 
+	AudioManager.Play2D("Equip")
 	switchWeaponRemote:FireServer(targetStats.Id)
 end
 
@@ -330,6 +399,10 @@ local function computeSpreadDirection(lookCFrame: CFrame, spreadDeg: number): Ve
 end
 
 local function tryFireOnce(): ()
+	if not isGameplayActive() then
+		return
+	end
+
 	local character, humanoid, _ = getAliveCharacterAndHumanoid()
 	if character == nil or humanoid == nil then
 		return
@@ -387,6 +460,7 @@ local function tryFireOnce(): ()
 		else false
 
 	spawnBulletTracer(tracerStart, tracerEnd, if localHit ~= nil then localHit.Normal else nil, hitFlesh)
+	AudioManager.PlayWeaponFireLocal(stats.Id)
 	shootRemote:FireServer(origin, shotDirection)
 
 	-- Bloom de dispersion
@@ -408,105 +482,142 @@ local function tryFireOnce(): ()
 end
 
 local function updateFrame(dt: number): ()
+	local snap = FPSState.Get()
 	local camera = Workspace.CurrentCamera
 	local _, humanoid, rootPart = getAliveCharacterAndHumanoid()
+
+	if snap.MatchPhase == "ModeSelect" or snap.MatchPhase == "MatchEnd" then
+		destroyViewmodel()
+		stopSlide()
+		isFireHeld = false
+		isAdsHeld = false
+		UserInputService.MouseDeltaSensitivity = 1
+		return
+	end
+
 	if camera == nil or humanoid == nil or rootPart == nil then
 		destroyViewmodel()
 		return
 	end
 
-	local snap = FPSState.Get()
 	local stats = getCurrentWeapon()
 	local now = os.clock()
 
-	-- Mise à jour du slide actif
-	if isSliding then
-		local remaining = slideEndTime - now
-		if remaining <= 0 or humanoid.FloorMaterial == Enum.Material.Air then
-			stopSlide()
-		elseif activeSlideVelocity ~= nil then
-			local progress = 1 - math.clamp(remaining / WeaponConfig.Movement.SlideDuration, 0, 1)
-			local currentSpeed = WeaponConfig.Movement.SlideInitialSpeed * (1 - 0.52 * progress)
-			activeSlideVelocity.PlaneVelocity = Vector2.new(
-				slideDirection.X * currentSpeed,
-				slideDirection.Z * currentSpeed
-			)
+	-- Pendant le compte à rebours, le joueur reste figé sur place en 1re personne
+	if snap.MatchPhase == "Countdown" then
+		stopSlide()
+		isFireHeld = false
+		isAdsHeld = false
+		humanoid.WalkSpeed = 0
+		if defaultJumpPower == nil then
+			defaultJumpPower = humanoid.JumpPower
+			defaultJumpHeight = humanoid.JumpHeight
 		end
-	end
-
-	-- Détermination du sprint et de la vitesse de déplacement
-	local isMoving = humanoid.MoveDirection.Magnitude > 0.1
-	local wantsAds = isAdsHeld and not snap.IsReloading and not isSliding
-	local canSprint = isSprintHeld
-		and isMoving
-		and not wantsAds
-		and not isFireHeld
-		and not snap.IsReloading
-		and not isSliding
-
-	if snap.IsSprinting ~= canSprint then
-		snap.IsSprinting = canSprint
-	end
-
-	if not isSliding then
-		if wantsAds then
-			humanoid.WalkSpeed = stats.AdsMoveSpeed
-		elseif canSprint then
-			humanoid.WalkSpeed = stats.SprintSpeed
-		else
-			humanoid.WalkSpeed = stats.WalkSpeed
-		end
-	end
-
-	-- Interpolation de l'offset caméra vertical (accroupissement du slide)
-	local targetCamY = if isSliding then WeaponConfig.Movement.SlideCameraDrop else 0
-	currentCameraYOffset += (targetCamY - currentCameraYOffset) * math.min(1, dt * 14)
-	humanoid.CameraOffset = Vector3.new(0, currentCameraYOffset, 0)
-
-	-- Interpolation ADS (FOV + sensibilité souris)
-	local targetAds = if wantsAds then 1 else 0
-	snap.AdsAlpha += (targetAds - snap.AdsAlpha) * math.min(1, dt * stats.AdsSpeed)
-	if math.abs(targetAds - snap.AdsAlpha) < 0.002 then
-		snap.AdsAlpha = targetAds
-	end
-
-	local hipFov = stats.BaseFOV + (if canSprint then SPRINT_FOV_BONUS else 0)
-	local desiredFov = hipFov + (stats.AdsFOV - hipFov) * snap.AdsAlpha
-	camera.FieldOfView += (desiredFov - camera.FieldOfView) * math.min(1, dt * 16)
-
-	local sensMult = 1 + (stats.AdsSensitivityMultiplier - 1) * snap.AdsAlpha
-	UserInputService.MouseDeltaSensitivity = sensMult
-
-	-- Tir automatique maintenu
-	if isFireHeld and stats.FireMode == "Auto" then
-		tryFireOnce()
-	end
-
-	-- Décroissance dynamique de la dispersion (réticule)
-	local planarSpeed = Vector3.new(rootPart.AssemblyLinearVelocity.X, 0, rootPart.AssemblyLinearVelocity.Z).Magnitude
-	local moveFactor = math.clamp(planarSpeed / math.max(1, stats.SprintSpeed), 0, 1)
-	local restingHipSpread = stats.Spread.BaseDeg + (stats.Spread.MovePenaltyDeg * moveFactor)
-	local targetRestSpread = restingHipSpread + (stats.Spread.AdsDeg - restingHipSpread) * snap.AdsAlpha
-
-	if snap.CurrentSpreadDeg > targetRestSpread then
-		snap.CurrentSpreadDeg = math.max(targetRestSpread, snap.CurrentSpreadDeg - stats.Spread.DecayPerSec * dt)
+		humanoid.JumpPower = 0
+		humanoid.JumpHeight = 0
+		snap.IsSprinting = false
+		snap.AdsAlpha = 0
+		camera.FieldOfView = stats.BaseFOV
 	else
-		snap.CurrentSpreadDeg += (targetRestSpread - snap.CurrentSpreadDeg) * math.min(1, dt * 15)
-	end
+		if defaultJumpPower ~= nil then
+			humanoid.JumpPower = defaultJumpPower
+			defaultJumpPower = nil
+		end
+		if defaultJumpHeight ~= nil then
+			humanoid.JumpHeight = defaultJumpHeight
+			defaultJumpHeight = nil
+		end
 
-	-- Application fluide du recul caméra et récupération
-	if pendingRecoilPitch > 0.0001 or math.abs(pendingRecoilYaw) > 0.0001 then
-		local applyStep = math.min(1, dt * 28)
-		local dPitch = pendingRecoilPitch * applyStep
-		local dYaw = pendingRecoilYaw * applyStep
-		pendingRecoilPitch -= dPitch
-		pendingRecoilYaw -= dYaw
-		accumulatedRecoilPitch += dPitch
-		camera.CFrame = camera.CFrame * CFrame.Angles(dPitch, dYaw, 0)
-	elseif accumulatedRecoilPitch > 0.0001 and not isFireHeld then
-		local recover = math.min(accumulatedRecoilPitch, accumulatedRecoilPitch * dt * stats.Recoil.RecoverySpeed)
-		accumulatedRecoilPitch -= recover
-		camera.CFrame = camera.CFrame * CFrame.Angles(-recover, 0, 0)
+		-- Mise à jour du slide actif
+		if isSliding then
+			local remaining = slideEndTime - now
+			if remaining <= 0 or humanoid.FloorMaterial == Enum.Material.Air then
+				stopSlide()
+			elseif activeSlideVelocity ~= nil then
+				local progress = 1 - math.clamp(remaining / WeaponConfig.Movement.SlideDuration, 0, 1)
+				local currentSpeed = WeaponConfig.Movement.SlideInitialSpeed * (1 - 0.52 * progress)
+				activeSlideVelocity.PlaneVelocity = Vector2.new(
+					slideDirection.X * currentSpeed,
+					slideDirection.Z * currentSpeed
+				)
+			end
+		end
+
+		-- Détermination du sprint et de la vitesse de déplacement
+		local isMoving = humanoid.MoveDirection.Magnitude > 0.1
+		local wantsAds = isAdsHeld and not snap.IsReloading and not isSliding
+		local canSprint = isSprintHeld
+			and isMoving
+			and not wantsAds
+			and not isFireHeld
+			and not snap.IsReloading
+			and not isSliding
+
+		if snap.IsSprinting ~= canSprint then
+			snap.IsSprinting = canSprint
+		end
+
+		if not isSliding then
+			if wantsAds then
+				humanoid.WalkSpeed = stats.AdsMoveSpeed
+			elseif canSprint then
+				humanoid.WalkSpeed = stats.SprintSpeed
+			else
+				humanoid.WalkSpeed = stats.WalkSpeed
+			end
+		end
+
+		-- Interpolation de l'offset caméra vertical (accroupissement du slide)
+		local targetCamY = if isSliding then WeaponConfig.Movement.SlideCameraDrop else 0
+		local interpSpeed = if isSliding then 16 else 24
+		currentCameraYOffset += (targetCamY - currentCameraYOffset) * math.min(1, dt * interpSpeed)
+		humanoid.CameraOffset = Vector3.new(0, currentCameraYOffset, 0)
+
+		-- Interpolation ADS (FOV + sensibilité souris)
+		local targetAds = if wantsAds then 1 else 0
+		snap.AdsAlpha += (targetAds - snap.AdsAlpha) * math.min(1, dt * stats.AdsSpeed)
+		if math.abs(targetAds - snap.AdsAlpha) < 0.002 then
+			snap.AdsAlpha = targetAds
+		end
+
+		local hipFov = stats.BaseFOV + (if canSprint then SPRINT_FOV_BONUS else 0)
+		local desiredFov = hipFov + (stats.AdsFOV - hipFov) * snap.AdsAlpha
+		camera.FieldOfView += (desiredFov - camera.FieldOfView) * math.min(1, dt * 16)
+
+		local sensMult = 1 + (stats.AdsSensitivityMultiplier - 1) * snap.AdsAlpha
+		UserInputService.MouseDeltaSensitivity = sensMult
+
+		-- Tir automatique maintenu
+		if isFireHeld and stats.FireMode == "Auto" then
+			tryFireOnce()
+		end
+
+		-- Décroissance dynamique de la dispersion (réticule)
+		local planarSpeed = Vector3.new(rootPart.AssemblyLinearVelocity.X, 0, rootPart.AssemblyLinearVelocity.Z).Magnitude
+		local moveFactor = math.clamp(planarSpeed / math.max(1, stats.SprintSpeed), 0, 1)
+		local restingHipSpread = stats.Spread.BaseDeg + (stats.Spread.MovePenaltyDeg * moveFactor)
+		local targetRestSpread = restingHipSpread + (stats.Spread.AdsDeg - restingHipSpread) * snap.AdsAlpha
+
+		if snap.CurrentSpreadDeg > targetRestSpread then
+			snap.CurrentSpreadDeg = math.max(targetRestSpread, snap.CurrentSpreadDeg - stats.Spread.DecayPerSec * dt)
+		else
+			snap.CurrentSpreadDeg += (targetRestSpread - snap.CurrentSpreadDeg) * math.min(1, dt * 15)
+		end
+
+		-- Application fluide du recul caméra et récupération
+		if pendingRecoilPitch > 0.0001 or math.abs(pendingRecoilYaw) > 0.0001 then
+			local applyStep = math.min(1, dt * 28)
+			local dPitch = pendingRecoilPitch * applyStep
+			local dYaw = pendingRecoilYaw * applyStep
+			pendingRecoilPitch -= dPitch
+			pendingRecoilYaw -= dYaw
+			accumulatedRecoilPitch += dPitch
+			camera.CFrame = camera.CFrame * CFrame.Angles(dPitch, dYaw, 0)
+		elseif accumulatedRecoilPitch > 0.0001 and not isFireHeld then
+			local recover = math.min(accumulatedRecoilPitch, accumulatedRecoilPitch * dt * stats.Recoil.RecoverySpeed)
+			accumulatedRecoilPitch -= recover
+			camera.CFrame = camera.CFrame * CFrame.Angles(-recover, 0, 0)
+		end
 	end
 
 	-- Animation du viewmodel première personne
@@ -514,8 +625,9 @@ local function updateFrame(dt: number): ()
 	recoilKickZ = math.max(0, recoilKickZ - dt * 1.8)
 	equipAnimAlpha = math.max(0, equipAnimAlpha - dt * 3.5)
 
-	if isMoving and humanoid.FloorMaterial ~= Enum.Material.Air and not isSliding then
-		walkBobTime += dt * (if canSprint then 13 else 9)
+	local isMovingNow = humanoid.MoveDirection.Magnitude > 0.1 and snap.MatchPhase == "InProgress"
+	if isMovingNow and humanoid.FloorMaterial ~= Enum.Material.Air and not isSliding then
+		walkBobTime += dt * (if snap.IsSprinting then 13 else 9)
 	else
 		walkBobTime = 0
 	end
@@ -533,7 +645,7 @@ local function updateFrame(dt: number): ()
 		extraTilt = CFrame.new(0, -0.32, 0.1) * CFrame.Angles(math.rad(-26), 0, math.rad(14))
 	elseif equipAnimAlpha > 0 then
 		extraTilt = CFrame.new(0, -0.4 * equipAnimAlpha, 0) * CFrame.Angles(math.rad(-22 * equipAnimAlpha), 0, 0)
-	elseif canSprint then
+	elseif snap.IsSprinting then
 		extraTilt = CFrame.new(-0.12, -0.08, 0.05) * CFrame.Angles(math.rad(-14), math.rad(24), math.rad(-10))
 	end
 
@@ -558,11 +670,31 @@ local function cleanupCharacterState(): ()
 	table.clear(characterConnections)
 end
 
+local function applyCameraLockForPhase(): ()
+	local phase = FPSState.Get().MatchPhase
+	if phase == "Countdown" or phase == "InProgress" then
+		local character = localPlayer.Character
+		if character ~= nil then
+			localPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
+			UserInputService.MouseIconEnabled = false
+			local cam = Workspace.CurrentCamera
+			if cam ~= nil then
+				cam.CameraType = Enum.CameraType.Custom
+				local hum = character:FindFirstChildOfClass("Humanoid")
+				if hum ~= nil then
+					cam.CameraSubject = hum
+				end
+			end
+		end
+	else
+		localPlayer.CameraMode = Enum.CameraMode.Classic
+		UserInputService.MouseIconEnabled = true
+	end
+end
+
 local function bindCharacter(character: Model): ()
 	cleanupCharacterState()
-
-	localPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
-	UserInputService.MouseIconEnabled = false
+	applyCameraLockForPhase()
 
 	local humanoid = character:WaitForChild("Humanoid", 10)
 	if humanoid ~= nil and humanoid:IsA("Humanoid") then
@@ -576,12 +708,26 @@ local function bindCharacter(character: Model): ()
 			characterConnections,
 			humanoid.Jumping:Connect(function(active: boolean)
 				if active and isSliding then
-					stopSlide()
+					cancelSlide(true)
 				end
 			end)
 		)
 	end
 end
+
+-- Synchronisation phase de match
+matchStateRemote.OnClientEvent:Connect(function(rawPayload: unknown)
+	if typeof(rawPayload) ~= "table" then
+		return
+	end
+	local payload = rawPayload :: MatchStatePayload
+	local snap = FPSState.Get()
+	if snap.MatchPhase ~= payload.Phase then
+		snap.MatchPhase = payload.Phase
+		FPSState.Notify()
+		applyCameraLockForPhase()
+	end
+end)
 
 -- Synchronisation serveur -> client des munitions et du rechargement
 ammoUpdateRemote.OnClientEvent:Connect(function(rawPayload: unknown)
@@ -613,13 +759,16 @@ ammoUpdateRemote.OnClientEvent:Connect(function(rawPayload: unknown)
 	FPSState.Notify()
 end)
 
--- Réception des traceurs de balles des autres joueurs
+-- Réception des traceurs et sons de balles des autres joueurs et bots
 bulletFXRemote.OnClientEvent:Connect(
-	function(startPos: unknown, endPos: unknown, hitNormal: unknown, hitFlesh: unknown)
+	function(startPos: unknown, endPos: unknown, hitNormal: unknown, hitFlesh: unknown, weaponId: unknown)
 		if typeof(startPos) == "Vector3" and typeof(endPos) == "Vector3" then
 			local normalVec: Vector3? = if typeof(hitNormal) == "Vector3" then hitNormal else nil
 			local isFlesh = (typeof(hitFlesh) == "boolean" and hitFlesh)
 			spawnBulletTracer(startPos, endPos, normalVec, isFlesh)
+			if typeof(weaponId) == "string" then
+				AudioManager.PlayWeaponFire3D(weaponId, startPos)
+			end
 		end
 	end
 )
@@ -634,11 +783,18 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		isFireHeld = true
 		tryFireOnce()
 	elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
+		if isSliding then
+			cancelSlide(false)
+		end
 		isAdsHeld = true
 	elseif input.KeyCode == Enum.KeyCode.LeftShift then
 		isSprintHeld = true
 	elseif input.KeyCode == Enum.KeyCode.C or input.KeyCode == Enum.KeyCode.LeftControl then
 		tryStartSlide()
+	elseif input.KeyCode == Enum.KeyCode.Space then
+		if isSliding then
+			cancelSlide(true)
+		end
 	elseif input.KeyCode == Enum.KeyCode.R then
 		requestReload()
 	elseif input.KeyCode == Enum.KeyCode.One then
