@@ -1,0 +1,18 @@
+# Fichiers générés par Roblox Studio / Rojo
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+*.rbxm
+*.rbxmx
+sourcemap.json
+
+# Dépendances locales (si Wally est ajouté plus tard)
+Packages/
+ServerPackages/
+DevPackages/
+
+# Système / IDE
+.DS_Store
+Thumbs.db
+.vscode/
