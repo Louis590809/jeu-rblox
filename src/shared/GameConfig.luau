@@ -54,6 +54,7 @@ export type ScoreboardEntry = {
 	Team: TeamId,
 	IsBot: boolean,
 	IsAlive: boolean,
+	Level: number,
 	Kills: number,
 	Deaths: number,
 	Score: number,
@@ -298,6 +299,11 @@ local Sounds: { [string]: SoundPreset } = {
 		SoundId = "rbxasset://sounds/victory.wav",
 		Volume = 0.6,
 		PlaybackSpeed = 1.0,
+	},
+	LevelUp = {
+		SoundId = "rbxasset://sounds/victory.wav",
+		Volume = 0.7,
+		PlaybackSpeed = 1.25,
 	},
 }
 

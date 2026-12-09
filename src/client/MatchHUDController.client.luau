@@ -16,6 +16,7 @@ pcall(function()
 end)
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local ProgressionConfig = require(ReplicatedStorage.Shared.ProgressionConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 local AudioManager = require(script.Parent.AudioManager)
 local FlockoTheme = require(script.Parent.FlockoTheme)
@@ -29,6 +30,8 @@ type MatchStatePayload = GameConfig.MatchStatePayload
 type ScoreboardEntry = GameConfig.ScoreboardEntry
 type KillFeedPayload = GameConfig.KillFeedPayload
 type LoadoutPayload = WeaponConfig.LoadoutPayload
+type ProgressionProfile = ProgressionConfig.ProgressionProfile
+type ProgressionSyncPayload = ProgressionConfig.ProgressionSyncPayload
 
 local Colors = FlockoTheme.Colors
 local Fonts = FlockoTheme.Fonts
@@ -42,6 +45,7 @@ local scoreboardRemote = remotesFolder:WaitForChild("ScoreboardUpdate") :: Remot
 local killFeedRemote = remotesFolder:WaitForChild("KillFeedUpdate") :: RemoteEvent
 local startMatchRemote = remotesFolder:WaitForChild("StartMatchRequest") :: RemoteEvent
 local selectLoadoutRemote = remotesFolder:WaitForChild("SelectLoadout") :: RemoteEvent
+local progressionRemote = remotesFolder:WaitForChild("ProgressionUpdate") :: RemoteEvent
 
 for _, oldName in { "CoD_MatchHUD", "FlokoWar_MatchHUD", "FlockoWar_MatchHUD" } do
 	local existing = playerGui:FindFirstChild(oldName)
@@ -77,6 +81,21 @@ local latestScoreboard: { ScoreboardEntry } = {}
 local scoreboardDirty = true
 local orbitAngle = 0
 local lastPingUpdateClock = 0
+local latestMatchXpEarned = 0
+local currentProfile: ProgressionProfile = {
+	TotalXp = 0,
+	Level = 1,
+	CurrentLevelXp = 0,
+	NextLevelXp = ProgressionConfig.GetXpForNextLevel(1),
+	ProgressRatio = 0,
+	RankTitle = ProgressionConfig.GetRankTitle(1),
+	TotalKills = 0,
+	TotalDeaths = 0,
+	TotalHeadshots = 0,
+	TotalWins = 0,
+	MatchesPlayed = 0,
+	WeaponKills = {},
+}
 
 local function getLocalTeam(): TeamId
 	local attr = localPlayer:GetAttribute("MatchTeam")
@@ -134,6 +153,67 @@ lobbyPanel.Parent = lobbyOverlay
 FlockoTheme.AttachResponsiveScale(lobbyPanel)
 FlockoTheme.AddAccentBar(lobbyPanel, "Left", 4, Colors.Accent)
 FlockoTheme.AddBrackets(lobbyPanel, Colors.BorderStrong, 12, 1, 0.25)
+
+-- Carte de progression / rang en haut à droite du salon
+local rankCard = Instance.new("Frame")
+rankCard.Name = "RankCard"
+rankCard.AnchorPoint = Vector2.new(1, 0)
+rankCard.Position = UDim2.new(1, -46, 0, 38)
+rankCard.Size = UDim2.fromOffset(340, 128)
+rankCard.BackgroundColor3 = Colors.BgDark
+rankCard.BackgroundTransparency = 0.1
+rankCard.BorderSizePixel = 0
+rankCard.Parent = lobbyOverlay
+FlockoTheme.AttachResponsiveScale(rankCard)
+FlockoTheme.AddAccentBar(rankCard, "Right", 3, Colors.Accent)
+FlockoTheme.AddBrackets(rankCard, Colors.BorderStrong, 10, 1, 0.25)
+
+local rankCardTag = FlockoTheme.MakeLabel(rankCard, "DOSSIER OPÉRATEUR", Fonts.Mono, 10, Colors.Accent)
+rankCardTag.Position = UDim2.fromOffset(16, 10)
+rankCardTag.Size = UDim2.fromOffset(180, 14)
+
+local rankCardLevel = FlockoTheme.MakeLabel(rankCard, "NIV. 1  //  RECRUE", Fonts.Display, 24, Colors.TextPrimary)
+rankCardLevel.Position = UDim2.fromOffset(16, 25)
+rankCardLevel.Size = UDim2.new(1, -32, 0, 28)
+
+local rankXpText = FlockoTheme.MakeLabel(rankCard, "0 / 400 XP", Fonts.Mono, 10, Colors.TextSecondary, Enum.TextXAlignment.Right)
+rankXpText.Position = UDim2.new(1, -166, 0, 10)
+rankXpText.Size = UDim2.fromOffset(150, 14)
+
+local rankBarBg = Instance.new("Frame")
+rankBarBg.Position = UDim2.fromOffset(16, 60)
+rankBarBg.Size = UDim2.new(1, -32, 0, 6)
+rankBarBg.BackgroundColor3 = Colors.BgElevated
+rankBarBg.BorderSizePixel = 0
+rankBarBg.Parent = rankCard
+
+local rankBarFill = Instance.new("Frame")
+rankBarFill.Size = UDim2.fromScale(0, 1)
+rankBarFill.BackgroundColor3 = Colors.Accent
+rankBarFill.BorderSizePixel = 0
+rankBarFill.Parent = rankBarBg
+
+FlockoTheme.AddHairline(rankCard, UDim2.fromOffset(16, 78), UDim2.new(1, -32, 0, 1), Colors.Border, 0.35)
+
+local rankCareerLabel = FlockoTheme.MakeLabel(
+	rankCard,
+	"ÉLIM. 0   |   VICTOIRES 0   |   K/D 0.00",
+	Fonts.Mono,
+	11,
+	Colors.TextSecondary
+)
+rankCareerLabel.Position = UDim2.fromOffset(16, 86)
+rankCareerLabel.Size = UDim2.new(1, -32, 0, 18)
+
+local rankNextUnlockLabel = FlockoTheme.MakeLabel(
+	rankCard,
+	"PROCHAIN DÉBLOCAGE : SPAS-12 (NIV. 2)",
+	Fonts.Mono,
+	10,
+	Colors.HealthOk
+)
+rankNextUnlockLabel.Position = UDim2.fromOffset(16, 105)
+rankNextUnlockLabel.Size = UDim2.new(1, -32, 0, 15)
 
 -- En-tête FLOCKO WAR + bouton Arsenal
 local brandTag = FlockoTheme.MakeLabel(lobbyPanel, "SALON TACTIQUE // ARÈNE PRIVÉE", Fonts.Mono, 11, Colors.Accent)
@@ -534,19 +614,42 @@ local function renderArsenalItems(): ()
 		for _, gId in WeaponConfig.GrenadeCatalog do
 			local gStats = WeaponConfig.Grenades[gId]
 			local isEquipped = (selectedLoadout.GrenadeId == gId)
+			local reqLevel = ProgressionConfig.GetUnlockLevel(gId)
+			local isUnlocked = ProgressionConfig.IsItemUnlocked(currentProfile.Level, gId)
 
 			local card = Instance.new("Frame")
 			card.Size = UDim2.new(1, -8, 0, 88)
 			card.BackgroundColor3 = if isEquipped then Colors.BgElevated else Colors.BgPanel
+			card.BackgroundTransparency = if isUnlocked then 0 else 0.35
 			card.BorderSizePixel = 0
 			card.Parent = itemsScroll
-			FlockoTheme.AddAccentBar(card, "Left", 3, if isEquipped then Colors.HealthOk else Colors.Border)
+			FlockoTheme.AddAccentBar(
+				card,
+				"Left",
+				3,
+				if isEquipped then Colors.HealthOk elseif isUnlocked then Colors.Border else Colors.Danger
+			)
 
-			local nameLbl = FlockoTheme.MakeLabel(card, string.upper(gStats.DisplayName), Fonts.Display, 20, Colors.TextPrimary)
+			local nameLbl = FlockoTheme.MakeLabel(
+				card,
+				string.upper(gStats.DisplayName),
+				Fonts.Display,
+				20,
+				if isUnlocked then Colors.TextPrimary else Colors.TextMuted
+			)
 			nameLbl.Position = UDim2.fromOffset(16, 10)
 			nameLbl.Size = UDim2.fromOffset(360, 24)
 
-			local descLbl = FlockoTheme.MakeLabel(card, gStats.Description, Fonts.Mono, 11, Colors.TextSecondary)
+			local descText = if isUnlocked
+				then gStats.Description
+				else string.format("VERROUILLÉ — DÉBLOQUÉ AU NIVEAU %d", reqLevel)
+			local descLbl = FlockoTheme.MakeLabel(
+				card,
+				descText,
+				Fonts.Mono,
+				11,
+				if isUnlocked then Colors.TextSecondary else Colors.Accent
+			)
 			descLbl.Position = UDim2.fromOffset(16, 38)
 			descLbl.Size = UDim2.fromOffset(410, 38)
 			descLbl.TextWrapped = true
@@ -554,22 +657,34 @@ local function renderArsenalItems(): ()
 			local equipBtn = Instance.new("TextButton")
 			equipBtn.AnchorPoint = Vector2.new(1, 0.5)
 			equipBtn.Position = UDim2.new(1, -16, 0.5, 0)
-			equipBtn.Size = UDim2.fromOffset(120, 36)
-			equipBtn.BackgroundColor3 = if isEquipped then Colors.HealthOk else Colors.BgDark
+			equipBtn.Size = UDim2.fromOffset(124, 36)
+			equipBtn.BackgroundColor3 = if not isUnlocked
+				then Colors.BgDark
+				elseif isEquipped then Colors.HealthOk
+				else Colors.BgDark
 			equipBtn.Font = Fonts.Mono
-			equipBtn.TextSize = 12
-			equipBtn.TextColor3 = if isEquipped then Colors.BgDark else Colors.TextPrimary
-			equipBtn.Text = if isEquipped then "ÉQUIPÉE" else "ÉQUIPER"
+			equipBtn.TextSize = 11
+			equipBtn.TextColor3 = if not isUnlocked
+				then Colors.Danger
+				elseif isEquipped then Colors.BgDark
+				else Colors.TextPrimary
+			equipBtn.Text = if not isUnlocked
+				then string.format("NIV. %d REQUIS", reqLevel)
+				elseif isEquipped then "ÉQUIPÉE"
+				else "ÉQUIPER"
+			equipBtn.Active = isUnlocked
 			equipBtn.BorderSizePixel = 0
 			equipBtn.Parent = card
 
-			equipBtn.MouseButton1Click:Connect(function()
-				selectedLoadout.GrenadeId = gId
-				AudioManager.Play2D("Equip")
-				selectLoadoutRemote:FireServer(selectedLoadout)
-				updateLoadoutSummaries()
-				renderArsenalItems()
-			end)
+			if isUnlocked then
+				equipBtn.MouseButton1Click:Connect(function()
+					selectedLoadout.GrenadeId = gId
+					AudioManager.Play2D("Equip")
+					selectLoadoutRemote:FireServer(selectedLoadout)
+					updateLoadoutSummaries()
+					renderArsenalItems()
+				end)
+			end
 		end
 		return
 	end
@@ -579,36 +694,62 @@ local function renderArsenalItems(): ()
 		local stats = WeaponConfig.Weapons[wId]
 		if stats.Category == selectedArsenalCategory then
 			local isEquipped = (selectedLoadout.PrimaryId == wId or selectedLoadout.SecondaryId == wId)
+			local reqLevel = ProgressionConfig.GetUnlockLevel(wId)
+			local isUnlocked = ProgressionConfig.IsItemUnlocked(currentProfile.Level, wId)
+			local wKills = currentProfile.WeaponKills[wId] or 0
+			local mastery = ProgressionConfig.GetWeaponMastery(wKills)
 
 			local card = Instance.new("Frame")
 			card.Size = UDim2.new(1, -8, 0, 106)
 			card.BackgroundColor3 = if isEquipped then Colors.BgElevated else Colors.BgPanel
+			card.BackgroundTransparency = if isUnlocked then 0 else 0.35
 			card.BorderSizePixel = 0
 			card.Parent = itemsScroll
-			FlockoTheme.AddAccentBar(card, "Left", 3, if isEquipped then Colors.HealthOk else Colors.Border)
+			FlockoTheme.AddAccentBar(
+				card,
+				"Left",
+				3,
+				if isEquipped then Colors.HealthOk elseif isUnlocked then Colors.Border else Colors.Danger
+			)
 
-			local badgeText = if stats.HasScope
-				then "LUNETTE MIL-DOT"
+			local badgeText = if not isUnlocked
+				then string.format("VERROUILLÉ // NIVEAU %d REQUIS", reqLevel)
+				elseif stats.HasScope then "LUNETTE MIL-DOT"
 				elseif stats.Pellets > 1 then tostring(stats.Pellets) .. " PLOMBS"
 				else string.upper(stats.FireMode) .. " // IRON SIGHT"
 
-			local nameLbl = FlockoTheme.MakeLabel(card, string.upper(stats.DisplayName), Fonts.Display, 20, Colors.TextPrimary)
+			local nameLbl = FlockoTheme.MakeLabel(
+				card,
+				string.upper(stats.DisplayName),
+				Fonts.Display,
+				20,
+				if isUnlocked then Colors.TextPrimary else Colors.TextMuted
+			)
 			nameLbl.Position = UDim2.fromOffset(16, 8)
 			nameLbl.Size = UDim2.fromOffset(280, 24)
 
-			local tagLbl = FlockoTheme.MakeLabel(card, badgeText, Fonts.Mono, 10, Colors.Accent)
-			tagLbl.Position = UDim2.fromOffset(16, 32)
-			tagLbl.Size = UDim2.fromOffset(260, 15)
-
-			local magLbl = FlockoTheme.MakeLabel(
+			local tagLbl = FlockoTheme.MakeLabel(
 				card,
-				string.format("CHARGEUR %d  |  RÉSERVE %d", stats.MagazineSize, stats.MaxReserveAmmo),
+				badgeText,
 				Fonts.Mono,
 				10,
-				Colors.TextSecondary
+				if isUnlocked then Colors.Accent else Colors.Danger
+			)
+			tagLbl.Position = UDim2.fromOffset(16, 32)
+			tagLbl.Size = UDim2.fromOffset(290, 15)
+
+			local magText = if isUnlocked
+				then string.format("CHARGEUR %d  |  %d ÉLIM. (%s)", stats.MagazineSize, wKills, mastery.Title)
+				else string.format("CHARGEUR %d  |  RÉSERVE %d", stats.MagazineSize, stats.MaxReserveAmmo)
+			local magLbl = FlockoTheme.MakeLabel(
+				card,
+				magText,
+				Fonts.Mono,
+				10,
+				if isUnlocked then mastery.Color else Colors.TextMuted
 			)
 			magLbl.Position = UDim2.fromOffset(16, 84)
-			magLbl.Size = UDim2.fromOffset(280, 14)
+			magLbl.Size = UDim2.fromOffset(360, 14)
 
 			local dmgRatio = math.clamp((stats.Damage * stats.Pellets) / 110, 0.15, 1)
 			local rpmRatio = math.clamp(stats.FireRateRPM / 1120, 0.1, 1)
@@ -622,26 +763,38 @@ local function renderArsenalItems(): ()
 			local equipBtn = Instance.new("TextButton")
 			equipBtn.AnchorPoint = Vector2.new(1, 0.5)
 			equipBtn.Position = UDim2.new(1, -16, 0.5, 0)
-			equipBtn.Size = UDim2.fromOffset(120, 38)
-			equipBtn.BackgroundColor3 = if isEquipped then Colors.HealthOk else Colors.BgDark
+			equipBtn.Size = UDim2.fromOffset(124, 38)
+			equipBtn.BackgroundColor3 = if not isUnlocked
+				then Colors.BgDark
+				elseif isEquipped then Colors.HealthOk
+				else Colors.BgDark
 			equipBtn.Font = Fonts.Mono
-			equipBtn.TextSize = 12
-			equipBtn.TextColor3 = if isEquipped then Colors.BgDark else Colors.TextPrimary
-			equipBtn.Text = if isEquipped then "ÉQUIPÉE" else "ÉQUIPER"
+			equipBtn.TextSize = 11
+			equipBtn.TextColor3 = if not isUnlocked
+				then Colors.Danger
+				elseif isEquipped then Colors.BgDark
+				else Colors.TextPrimary
+			equipBtn.Text = if not isUnlocked
+				then string.format("NIV. %d REQUIS", reqLevel)
+				elseif isEquipped then "ÉQUIPÉE"
+				else "ÉQUIPER"
+			equipBtn.Active = isUnlocked
 			equipBtn.BorderSizePixel = 0
 			equipBtn.Parent = card
 
-			equipBtn.MouseButton1Click:Connect(function()
-				if stats.SlotType == "Secondary" then
-					selectedLoadout.SecondaryId = wId
-				else
-					selectedLoadout.PrimaryId = wId
-				end
-				AudioManager.Play2D("Equip")
-				selectLoadoutRemote:FireServer(selectedLoadout)
-				updateLoadoutSummaries()
-				renderArsenalItems()
-			end)
+			if isUnlocked then
+				equipBtn.MouseButton1Click:Connect(function()
+					if stats.SlotType == "Secondary" then
+						selectedLoadout.SecondaryId = wId
+					else
+						selectedLoadout.PrimaryId = wId
+					end
+					AudioManager.Play2D("Equip")
+					selectLoadoutRemote:FireServer(selectedLoadout)
+					updateLoadoutSummaries()
+					renderArsenalItems()
+				end)
+			end
 		end
 	end
 end
@@ -673,6 +826,7 @@ local function setArsenalOpen(open: boolean): ()
 	arsenalPanel.Visible = open
 	if currentPhase == "ModeSelect" then
 		lobbyPanel.Visible = not open
+		rankCard.Visible = not open
 	end
 	local snap = FPSState.Get()
 	snap.IsArsenalOpen = open
@@ -1280,7 +1434,8 @@ local function createTdmRow(parent: ScrollingFrame, entry: ScoreboardEntry, orde
 		else Colors.TextMuted
 
 	local suffix = if entry.IsBot then " [BOT]" else ""
-	local nameLbl = FlockoTheme.MakeLabel(row, entry.Name .. suffix, Fonts.Mono, 11, textColor)
+	local lvlPrefix = string.format("[%d] ", entry.Level or 1)
+	local nameLbl = FlockoTheme.MakeLabel(row, lvlPrefix .. entry.Name .. suffix, Fonts.Mono, 11, textColor)
 	nameLbl.Position = UDim2.fromOffset(22, 0)
 	nameLbl.Size = UDim2.fromOffset(166, 28)
 	nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1343,7 +1498,8 @@ local function createFfaRow(parent: ScrollingFrame, entry: ScoreboardEntry, rank
 	statusSq.Parent = row
 
 	local suffix = if entry.IsBot then " [BOT]" else ""
-	local nameLbl = FlockoTheme.MakeLabel(row, entry.Name .. suffix, Fonts.Mono, 12, textColor)
+	local lvlPrefix = string.format("[%d] ", entry.Level or 1)
+	local nameLbl = FlockoTheme.MakeLabel(row, lvlPrefix .. entry.Name .. suffix, Fonts.Mono, 12, textColor)
 	nameLbl.Position = UDim2.fromOffset(72, 0)
 	nameLbl.Size = UDim2.fromOffset(360, 28)
 	nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1504,6 +1660,7 @@ local function updateVisibilityAndHUD(state: MatchStatePayload): ()
 	lobbyOverlay.Visible = (phase == "ModeSelect")
 	if phase == "ModeSelect" then
 		lobbyPanel.Visible = not isArsenalOpen
+		rankCard.Visible = not isArsenalOpen
 	elseif phase == "MatchEnd" and isArsenalOpen then
 		setArsenalOpen(false)
 	end
@@ -1587,9 +1744,12 @@ local function updateVisibilityAndHUD(state: MatchStatePayload): ()
 	if phase == "MatchEnd" then
 		matchEndTitle.Text = string.upper(state.WinnerText)
 		matchEndMvp.Text = string.format(
-			"MEILLEUR OPÉRATEUR : %s  (%d ÉLIMINATIONS)",
+			"MVP : %s (%d ÉLIM.)  |  XP MATCH : +%d XP  |  NIV. %d (%s)",
 			string.upper(state.MvpName),
-			state.MvpKills
+			state.MvpKills,
+			latestMatchXpEarned,
+			currentProfile.Level,
+			currentProfile.RankTitle
 		)
 		if state.Mode == "TDM" then
 			local myTeam = getLocalTeam()
@@ -1608,6 +1768,70 @@ local function updateVisibilityAndHUD(state: MatchStatePayload): ()
 		renderScoreboard()
 	end
 end
+
+local function refreshRankCard(): ()
+	rankCardLevel.Text = string.format("NIV. %d  //  %s", currentProfile.Level, currentProfile.RankTitle)
+	if currentProfile.Level >= ProgressionConfig.MaxLevel then
+		rankXpText.Text = "NIVEAU MAX"
+	else
+		rankXpText.Text = string.format("%d / %d XP", currentProfile.CurrentLevelXp, currentProfile.NextLevelXp)
+	end
+	rankBarFill.Size = UDim2.fromScale(currentProfile.ProgressRatio, 1)
+
+	local kd = if currentProfile.TotalDeaths > 0
+		then (currentProfile.TotalKills / currentProfile.TotalDeaths)
+		else currentProfile.TotalKills
+	rankCareerLabel.Text = string.format(
+		"ÉLIM. %d   |   VICTOIRES %d   |   K/D %.2f",
+		currentProfile.TotalKills,
+		currentProfile.TotalWins,
+		kd
+	)
+
+	-- Trouve le prochain déblocage le plus proche
+	local nextName: string? = nil
+	local nextLvl = math.huge
+	for itemId, reqLvl in ProgressionConfig.UnlockLevels do
+		if reqLvl > currentProfile.Level and reqLvl < nextLvl then
+			nextLvl = reqLvl
+			local wStats = WeaponConfig.GetById(itemId)
+			if wStats ~= nil then
+				nextName = wStats.DisplayName
+			else
+				local gStats = WeaponConfig.GetGrenadeById(itemId)
+				if gStats ~= nil then
+					nextName = gStats.DisplayName
+				end
+			end
+		end
+	end
+
+	if nextName ~= nil then
+		rankNextUnlockLabel.Text = string.format("PROCHAIN DÉBLOCAGE : %s (NIV. %d)", string.upper(nextName), nextLvl)
+		rankNextUnlockLabel.TextColor3 = Colors.HealthOk
+	else
+		rankNextUnlockLabel.Text = "ARSENAL COMPLET DÉBLOQUÉ"
+		rankNextUnlockLabel.TextColor3 = Colors.Accent
+	end
+end
+
+refreshRankCard()
+
+progressionRemote.OnClientEvent:Connect(function(rawPayload: unknown)
+	if typeof(rawPayload) ~= "table" then
+		return
+	end
+	local payload = rawPayload :: ProgressionSyncPayload
+	currentProfile = payload.Profile
+	latestMatchXpEarned = payload.MatchXpEarned or 0
+	refreshRankCard()
+	if isArsenalOpen then
+		renderArsenalItems()
+	end
+	if latestMatchState ~= nil and latestMatchState.Phase == "MatchEnd" then
+		updateVisibilityAndHUD(latestMatchState)
+	end
+end)
 
 matchStateRemote.OnClientEvent:Connect(function(rawPayload: unknown)
 	if typeof(rawPayload) ~= "table" then

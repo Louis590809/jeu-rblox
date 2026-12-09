@@ -7,11 +7,14 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
+local ProgressionConfig = require(ReplicatedStorage.Shared.ProgressionConfig)
 local AudioManager = require(script.Parent.AudioManager)
 local FlockoTheme = require(script.Parent.FlockoTheme)
 local FPSState = require(script.Parent.FPSState)
 
 type CombatFeedbackPayload = WeaponConfig.CombatFeedbackPayload
+type ProgressionSyncPayload = ProgressionConfig.ProgressionSyncPayload
+type XpGainEvent = ProgressionConfig.XpGainEvent
 type Snapshot = FPSState.Snapshot
 
 local Colors = FlockoTheme.Colors
@@ -23,6 +26,7 @@ local playerGui = localPlayer:WaitForChild("PlayerGui") :: PlayerGui
 local remotesFolder = ReplicatedStorage:WaitForChild("Remotes")
 local combatFeedbackRemote = remotesFolder:WaitForChild("CombatFeedback") :: RemoteEvent
 local grenadeFXRemote = remotesFolder:WaitForChild("GrenadeFX") :: RemoteEvent
+local progressionRemote = remotesFolder:WaitForChild("ProgressionUpdate") :: RemoteEvent
 
 -- Nettoyage d'un éventuel ancien HUD
 for _, oldName in { "CoD_HUD", "FlockoWar_HUD" } do
@@ -1028,6 +1032,146 @@ grenadeFXRemote.OnClientEvent:Connect(function(kind: unknown, position: unknown,
 	flashAlpha = math.max(flashAlpha, math.clamp(distFactor * angleFactor * 1.15, 0.25, 1))
 end)
 
+-- ============================================================
+-- 9B. POPUPS XP & BANNIÈRE DE PROMOTION (LEVEL UP)
+-- ============================================================
+local xpFeedContainer = Instance.new("Frame")
+xpFeedContainer.Name = "XpToastStack"
+xpFeedContainer.AnchorPoint = Vector2.new(0.5, 0)
+xpFeedContainer.Position = UDim2.fromScale(0.5, 0.74)
+xpFeedContainer.Size = UDim2.fromOffset(360, 100)
+xpFeedContainer.BackgroundTransparency = 1
+xpFeedContainer.ZIndex = 7
+xpFeedContainer.Parent = screenGui
+FlockoTheme.AttachResponsiveScale(xpFeedContainer)
+
+local xpFeedLayout = Instance.new("UIListLayout")
+xpFeedLayout.SortOrder = Enum.SortOrder.LayoutOrder
+xpFeedLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+xpFeedLayout.Padding = UDim.new(0, 3)
+xpFeedLayout.Parent = xpFeedContainer
+
+local xpOrderCounter = 0
+
+local function showXpToast(amount: number, reason: string): ()
+	if amount <= 0 then
+		return
+	end
+	xpOrderCounter += 1
+	local lbl = FlockoTheme.MakeLabel(
+		xpFeedContainer,
+		string.format("+%d XP  //  %s", amount, reason),
+		Fonts.Mono,
+		12,
+		Colors.Accent,
+		Enum.TextXAlignment.Center
+	)
+	lbl.LayoutOrder = -xpOrderCounter
+	lbl.Size = UDim2.fromOffset(350, 18)
+	lbl.TextStrokeTransparency = 0.4
+
+	task.delay(2.0, function()
+		if lbl.Parent == nil then
+			return
+		end
+		local tween = TweenService:Create(lbl, TweenInfo.new(0.35), { TextTransparency = 1, TextStrokeTransparency = 1 })
+		tween:Play()
+		tween.Completed:Once(function()
+			if lbl.Parent ~= nil then
+				lbl:Destroy()
+			end
+		end)
+	end)
+end
+
+local levelUpBanner = Instance.new("Frame")
+levelUpBanner.Name = "LevelUpBanner"
+levelUpBanner.AnchorPoint = Vector2.new(0.5, 0)
+levelUpBanner.Position = UDim2.new(0.5, 0, 0, 72)
+levelUpBanner.Size = UDim2.fromOffset(430, 82)
+levelUpBanner.BackgroundColor3 = Colors.BgDark
+levelUpBanner.BackgroundTransparency = 0.08
+levelUpBanner.BorderSizePixel = 0
+levelUpBanner.Visible = false
+levelUpBanner.ZIndex = 12
+levelUpBanner.Parent = screenGui
+FlockoTheme.AttachResponsiveScale(levelUpBanner)
+FlockoTheme.AddAccentBar(levelUpBanner, "Top", 3, Colors.Accent)
+FlockoTheme.AddBrackets(levelUpBanner, Colors.Accent, 12, 2, 0.1)
+
+local lvlTag = FlockoTheme.MakeLabel(
+	levelUpBanner,
+	"PROMOTION DE RANG",
+	Fonts.Mono,
+	11,
+	Colors.Accent,
+	Enum.TextXAlignment.Center
+)
+lvlTag.Position = UDim2.fromOffset(0, 8)
+lvlTag.Size = UDim2.new(1, 0, 0, 15)
+
+local lvlTitle = FlockoTheme.MakeLabel(
+	levelUpBanner,
+	"NIVEAU 2 — RECRUE",
+	Fonts.Display,
+	28,
+	Colors.TextPrimary,
+	Enum.TextXAlignment.Center
+)
+lvlTitle.Position = UDim2.fromOffset(0, 24)
+lvlTitle.Size = UDim2.new(1, 0, 0, 30)
+
+local lvlUnlockLabel = FlockoTheme.MakeLabel(
+	levelUpBanner,
+	"",
+	Fonts.Mono,
+	11,
+	Colors.HealthOk,
+	Enum.TextXAlignment.Center
+)
+lvlUnlockLabel.Position = UDim2.fromOffset(10, 56)
+lvlUnlockLabel.Size = UDim2.new(1, -20, 0, 18)
+
+local levelBannerToken = 0
+
+local function showLevelUpBanner(event: XpGainEvent): ()
+	levelBannerToken += 1
+	local token = levelBannerToken
+
+	lvlTitle.Text = string.format("NIVEAU %d  —  %s", event.NewLevel, event.NewRankTitle)
+	if #event.UnlockedItems > 0 then
+		lvlUnlockLabel.Text = "DÉBLOQUÉ : " .. string.upper(table.concat(event.UnlockedItems, ", "))
+	else
+		lvlUnlockLabel.Text = "NOUVEAU GRADE ATTEINT"
+	end
+
+	levelUpBanner.Visible = true
+	AudioManager.Play2D("LevelUp")
+
+	task.delay(4.4, function()
+		if token == levelBannerToken then
+			levelUpBanner.Visible = false
+		end
+	end)
+end
+
+progressionRemote.OnClientEvent:Connect(function(rawPayload: unknown)
+	if typeof(rawPayload) ~= "table" then
+		return
+	end
+	local payload = rawPayload :: ProgressionSyncPayload
+	local event = payload.Event
+	if event ~= nil then
+		showXpToast(event.Amount, event.Reason)
+		if event.LeveledUp then
+			showLevelUpBanner(event)
+		end
+	end
+end)
+
+-- ============================================================
+-- 10. BOUCLE LÉGÈRE
+-- ============================================================
 RunService.RenderStepped:Connect(function(dt: number)
 	if hitmarkerAlpha > 0 then
 		hitmarkerAlpha = math.max(0, hitmarkerAlpha - dt * 5.6)

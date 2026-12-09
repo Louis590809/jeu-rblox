@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 local GrenadeServer = require(script.Parent.GrenadeServer)
 local MatchRegistry = require(script.Parent.MatchRegistry)
+local ProgressionService = require(script.Parent.ProgressionService)
 
 type WeaponId = WeaponConfig.WeaponId
 type GrenadeId = WeaponConfig.GrenadeId
@@ -481,6 +482,15 @@ local function onSelectLoadoutRequested(player: Player, rawPayload: unknown): ()
 		return
 	end
 	if grenadeStats == nil then
+		return
+	end
+
+	-- Vérification autoritaire des déblocages par niveau
+	if
+		not ProgressionService.IsItemUnlocked(player, primaryStats.Id)
+		or not ProgressionService.IsItemUnlocked(player, secondaryStats.Id)
+		or not ProgressionService.IsItemUnlocked(player, grenadeStats.Id)
+	then
 		return
 	end
 

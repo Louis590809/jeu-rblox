@@ -11,6 +11,7 @@ local ArenaBuilder = require(script.Parent.ArenaBuilder)
 local BotManager = require(script.Parent.BotManager)
 local GrenadeServer = require(script.Parent.GrenadeServer)
 local MatchRegistry = require(script.Parent.MatchRegistry)
+local ProgressionService = require(script.Parent.ProgressionService)
 local SpawnManager = require(script.Parent.SpawnManager)
 
 type GameMode = GameConfig.GameMode
@@ -76,7 +77,18 @@ local function getParticipantId(player: Player): string
 	return "player_" .. tostring(player.UserId)
 end
 
-local function computeLeaderAndMvp(): (string, number, string, number)
+local function findPlayerFromParticipantId(participantId: string?): Player?
+	if participantId == nil or string.sub(participantId, 1, 7) ~= "player_" then
+		return nil
+	end
+	local userIdNum = tonumber(string.sub(participantId, 8))
+	if userIdNum == nil then
+		return nil
+	end
+	return Players:GetPlayerByUserId(userIdNum)
+end
+
+local function computeLeaderAndMvp(): (string, number, string, number, string?)
 	local bestEntry: ScoreboardEntry? = nil
 	for _, entry in MatchRegistry.Participants do
 		if bestEntry == nil then
@@ -86,9 +98,9 @@ local function computeLeaderAndMvp(): (string, number, string, number)
 		end
 	end
 	if bestEntry ~= nil then
-		return bestEntry.Name, bestEntry.Kills, bestEntry.Name, bestEntry.Kills
+		return bestEntry.Name, bestEntry.Kills, bestEntry.Name, bestEntry.Kills, bestEntry.Id
 	end
-	return "-", 0, "-", 0
+	return "-", 0, "-", 0, nil
 end
 
 local function buildMatchStatePayload(): MatchStatePayload
@@ -227,9 +239,22 @@ local function endMatch(winnerText: string, winnerTeam: TeamId): ()
 	MatchRegistry.Phase = "MatchEnd"
 	MatchRegistry.WinnerText = winnerText
 	MatchRegistry.WinnerTeam = winnerTeam
-	local mvpName, mvpKills = computeLeaderAndMvp()
+	local mvpName, mvpKills, _, _, mvpId = computeLeaderAndMvp()
 	MatchRegistry.MvpName = mvpName
 	MatchRegistry.MvpKills = mvpKills
+
+	-- Attribution XP & stats de fin de match aux joueurs humains
+	for _, player in Players:GetPlayers() do
+		local pId = getParticipantId(player)
+		local entry = MatchRegistry.Participants[pId]
+		if entry ~= nil then
+			local won = if MatchRegistry.Mode == "TDM"
+				then (entry.Team == winnerTeam)
+				else (mvpId == pId and mvpKills > 0)
+			local isMvp = (mvpId == pId and mvpKills > 0)
+			ProgressionService.RecordMatchEnd(player, won, isMvp)
+		end
+	end
 
 	broadcastMatchState()
 	broadcastScoreboard()
@@ -336,6 +361,7 @@ local function startMatch(mode: GameMode, totalCombatants: number, difficulty: B
 	MatchRegistry.MvpName = ""
 	MatchRegistry.MvpKills = 0
 	table.clear(MatchRegistry.Participants)
+	ProgressionService.ResetMatchCounters()
 
 	local humanPlayers = Players:GetPlayers()
 	local tfCount = 0
@@ -362,6 +388,7 @@ local function startMatch(mode: GameMode, totalCombatants: number, difficulty: B
 			Team = teamId,
 			IsBot = false,
 			IsAlive = true,
+			Level = ProgressionService.GetPlayerLevel(player),
 			Kills = 0,
 			Deaths = 0,
 			Score = 0,
@@ -411,6 +438,7 @@ local function startMatch(mode: GameMode, totalCombatants: number, difficulty: B
 			Team = botTeam,
 			IsBot = true,
 			IsAlive = true,
+			Level = 1 + ((i * 3) % 24),
 			Kills = 0,
 			Deaths = 0,
 			Score = 0,
@@ -483,6 +511,12 @@ MatchRegistry.OnElimination(function(event)
 			local pts = GameConfig.Match.PointsPerKill
 				+ (if event.IsHeadshot then GameConfig.Match.PointsHeadshotBonus else 0)
 			killerEntry.Score += pts
+
+			local killerPlayer = findPlayerFromParticipantId(event.KillerId)
+			if killerPlayer ~= nil then
+				ProgressionService.RecordKill(killerPlayer, event.WeaponId, event.IsHeadshot, killerEntry.Streak)
+				killerEntry.Level = ProgressionService.GetPlayerLevel(killerPlayer)
+			end
 		end
 	end
 
@@ -492,6 +526,11 @@ MatchRegistry.OnElimination(function(event)
 			victimEntry.Deaths += 1
 			victimEntry.Streak = 0
 			victimEntry.IsAlive = false
+
+			local victimPlayer = findPlayerFromParticipantId(event.VictimId)
+			if victimPlayer ~= nil then
+				ProgressionService.RecordDeath(victimPlayer)
+			end
 		end
 	end
 
@@ -552,6 +591,8 @@ task.spawn(function()
 end)
 
 local function bindPlayer(player: Player): ()
+	ProgressionService.LoadPlayer(player)
+
 	local conns: { RBXScriptConnection } = {}
 	playerConnections[player] = conns
 
@@ -600,6 +641,7 @@ local function bindPlayer(player: Player): ()
 			Team = teamId,
 			IsBot = false,
 			IsAlive = true,
+			Level = ProgressionService.GetPlayerLevel(player),
 			Kills = 0,
 			Deaths = 0,
 			Score = 0,
@@ -614,6 +656,8 @@ local function bindPlayer(player: Player): ()
 end
 
 local function unbindPlayer(player: Player): ()
+	ProgressionService.UnloadPlayer(player)
+
 	local conns = playerConnections[player]
 	if conns ~= nil then
 		for _, conn in conns do

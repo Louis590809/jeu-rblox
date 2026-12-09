@@ -47,6 +47,9 @@
         },
         "GrenadeFX": {
           "$className": "RemoteEvent"
+        },
+        "ProgressionUpdate": {
+          "$className": "RemoteEvent"
         }
       }
     },
