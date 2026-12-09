@@ -73,7 +73,7 @@ function AudioManager.PlayWeaponFireLocal(weaponId: string): ()
 	playSoundInstance("Fire_" .. weaponId, soundContainer, false)
 end
 
-function AudioManager.PlayWeaponFire3D(weaponId: string, worldPos: Vector3): ()
+function AudioManager.Play3D(presetKey: string, worldPos: Vector3): ()
 	local anchor = Instance.new("Part")
 	anchor.Name = "SoundAnchor"
 	anchor.Anchored = true
@@ -85,13 +85,17 @@ function AudioManager.PlayWeaponFire3D(weaponId: string, worldPos: Vector3): ()
 	anchor.Position = worldPos
 	anchor.Parent = fxFolder
 
-	playSoundInstance("Fire_" .. weaponId, anchor, true)
+	playSoundInstance(presetKey, anchor, true)
 
 	task.delay(2.5, function()
 		if anchor.Parent ~= nil then
 			anchor:Destroy()
 		end
 	end)
+end
+
+function AudioManager.PlayWeaponFire3D(weaponId: string, worldPos: Vector3): ()
+	AudioManager.Play3D("Fire_" .. weaponId, worldPos)
 end
 
 return AudioManager

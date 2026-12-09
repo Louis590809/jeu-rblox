@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
+local WeaponModelBuilder = require(ReplicatedStorage.Shared.WeaponModelBuilder)
 local MatchRegistry = require(script.Parent.MatchRegistry)
 local SpawnManager = require(script.Parent.SpawnManager)
 
@@ -22,8 +23,17 @@ export type BotSpec = {
 	WeaponId: WeaponId,
 }
 
+type NikeTechPalette = {
+	Hoodie: Color3,
+	Pants: Color3,
+	Tape: Color3,
+	Shoes: Color3,
+	Accent: Color3,
+}
+
 type BotRuntime = {
 	Spec: BotSpec,
+	PaletteIndex: number,
 	Model: Model?,
 	Humanoid: Humanoid?,
 	RootPart: BasePart?,
@@ -32,6 +42,7 @@ type BotRuntime = {
 	MagAmmo: number,
 	IsReloading: boolean,
 	ReloadEndClock: number,
+	FlashedUntilClock: number,
 	TargetModel: Model?,
 	FirstSpottedClock: number,
 	LastSightClock: number,
@@ -63,6 +74,50 @@ local botsFolder: Folder = (function(): Folder
 	return created
 end)()
 
+-- Ensembles Nike Tech Fleece emblématiques pour les ennemis & FFA
+local NikeTechPalettes: { NikeTechPalette } = {
+	{
+		-- Gris chiné / coutures noires (iconique)
+		Hoodie = Color3.fromRGB(158, 164, 172),
+		Pants = Color3.fromRGB(152, 158, 166),
+		Tape = Color3.fromRGB(20, 22, 26),
+		Shoes = Color3.fromRGB(242, 244, 248),
+		Accent = Color3.fromRGB(255, 255, 255),
+	},
+	{
+		-- Triple Black / Anthracite
+		Hoodie = Color3.fromRGB(36, 38, 44),
+		Pants = Color3.fromRGB(32, 34, 40),
+		Tape = Color3.fromRGB(14, 15, 18),
+		Shoes = Color3.fromRGB(235, 238, 244),
+		Accent = Color3.fromRGB(220, 225, 235),
+	},
+	{
+		-- Bordeaux / Noir (parfait pour OpFor)
+		Hoodie = Color3.fromRGB(122, 42, 48),
+		Pants = Color3.fromRGB(34, 36, 42),
+		Tape = Color3.fromRGB(18, 20, 24),
+		Shoes = Color3.fromRGB(240, 242, 246),
+		Accent = Color3.fromRGB(245, 245, 245),
+	},
+	{
+		-- Bleu Nuit / Gris Foncé
+		Hoodie = Color3.fromRGB(40, 56, 86),
+		Pants = Color3.fromRGB(36, 48, 72),
+		Tape = Color3.fromRGB(18, 20, 26),
+		Shoes = Color3.fromRGB(240, 242, 246),
+		Accent = Color3.fromRGB(245, 245, 245),
+	},
+	{
+		-- Vert Olive / Noir
+		Hoodie = Color3.fromRGB(68, 80, 62),
+		Pants = Color3.fromRGB(36, 38, 42),
+		Tape = Color3.fromRGB(18, 20, 24),
+		Shoes = Color3.fromRGB(236, 240, 244),
+		Accent = Color3.fromRGB(245, 245, 245),
+	},
+}
+
 local patrolPoints: { Vector3 } = {}
 local bulletFXRemote: RemoteEvent? = nil
 local activeBots: { [string]: BotRuntime } = {}
@@ -70,109 +125,235 @@ local rng = Random.new()
 local loopStarted = false
 local matchGeneration = 0
 
-local function getWeaponMuzzleOffset(weaponId: WeaponId): CFrame
-	if weaponId == "INTERVENTION" then
-		return CFrame.new(0, 0.1, -1.65)
-	elseif weaponId == "MP5" then
-		return CFrame.new(0, 0.1, -1.05)
-	end
-	return CFrame.new(0, 0.1, -1.35)
+local function attachWeldedPart(
+	parentModel: Model,
+	anchor: BasePart,
+	name: string,
+	size: Vector3,
+	color: Color3,
+	material: Enum.Material,
+	offset: CFrame
+): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Size = size
+	part.Color = color
+	part.Material = material
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.Massless = true
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.CFrame = anchor.CFrame * offset
+	part.Parent = parentModel
+
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = anchor
+	weld.Part1 = part
+	weld.Parent = part
+	return part
 end
 
-local function attachBotVisualGear(model: Model, team: TeamId, weaponId: WeaponId, displayName: string): BasePart?
+local function isNikeTechBot(team: TeamId): boolean
+	if MatchRegistry.Mode == "FFA" then
+		return true
+	end
+	return team == "OpFor"
+end
+
+local function attachNikeTechDetails(model: Model, palette: NikeTechPalette, displayName: string, team: TeamId): ()
 	local head = model:FindFirstChild("Head")
-	local rightArm = model:FindFirstChild("RightHand") or model:FindFirstChild("Right Arm") or model:FindFirstChild("UpperTorso") or model:FindFirstChild("Torso")
+	local torso = model:FindFirstChild("UpperTorso") or model:FindFirstChild("Torso")
+	local lowerTorso = model:FindFirstChild("LowerTorso") or torso
+	local rightLeg = model:FindFirstChild("RightUpperLeg") or model:FindFirstChild("Right Leg")
+	local leftFoot = model:FindFirstChild("LeftFoot") or model:FindFirstChild("Left Leg")
+	local rightFoot = model:FindFirstChild("RightFoot") or model:FindFirstChild("Right Leg")
 
-	if head ~= nil and head:IsA("BasePart") then
-		-- Visière tactique pour identifier l'orientation et l'équipe
-		local visor = Instance.new("Part")
-		visor.Name = "TacticalVisor"
-		visor.Size = Vector3.new(0.85, 0.24, 0.25)
-		visor.Material = Enum.Material.Neon
-		visor.Color = GameConfig.Teams[team].Color
-		visor.CanCollide = false
-		visor.CanQuery = false
-		visor.CanTouch = false
-		visor.Massless = true
-		visor.CFrame = head.CFrame * CFrame.new(0, 0.08, -0.48)
-		visor.Parent = model
+	if torso ~= nil and torso:IsA("BasePart") then
+		-- Zip central noir du Tech Fleece
+		attachWeldedPart(model, torso, "TechZip", Vector3.new(0.07, 1.15, 0.06), palette.Tape, Enum.Material.SmoothPlastic, CFrame.new(0, -0.05, -0.51))
 
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = head
-		weld.Part1 = visor
-		weld.Parent = visor
+		-- Chevron en V thermocollé emblématique sur le torse
+		attachWeldedPart(
+			model,
+			torso,
+			"TechChevron_L",
+			Vector3.new(0.92, 0.09, 0.06),
+			palette.Tape,
+			Enum.Material.SmoothPlastic,
+			CFrame.new(-0.36, 0.12, -0.52) * CFrame.Angles(0, 0, math.rad(-26))
+		)
+		attachWeldedPart(
+			model,
+			torso,
+			"TechChevron_R",
+			Vector3.new(0.92, 0.09, 0.06),
+			palette.Tape,
+			Enum.Material.SmoothPlastic,
+			CFrame.new(0.36, 0.12, -0.52) * CFrame.Angles(0, 0, math.rad(26))
+		)
 
-		-- Indicateur au-dessus des alliés en MME (jamais de wallhack permanent sur les ennemis)
-		if MatchRegistry.Mode == "TDM" then
-			local billboard = Instance.new("BillboardGui")
-			billboard.Name = "AllyTag"
-			billboard.Size = UDim2.fromOffset(120, 28)
-			billboard.StudsOffset = Vector3.new(0, 2.3, 0)
-			billboard.AlwaysOnTop = false
-			billboard.MaxDistance = 85
-			billboard.Adornee = head
-			billboard.Parent = model
+		-- Écusson Swoosh minimaliste poitrine gauche
+		attachWeldedPart(
+			model,
+			torso,
+			"TechCrest",
+			Vector3.new(0.22, 0.07, 0.04),
+			palette.Accent,
+			Enum.Material.SmoothPlastic,
+			CFrame.new(0.46, 0.34, -0.52) * CFrame.Angles(0, 0, math.rad(14))
+		)
 
-			local label = Instance.new("TextLabel")
-			label.Size = UDim2.fromScale(1, 1)
-			label.BackgroundTransparency = 1
-			label.Font = Enum.Font.GothamBold
-			label.TextSize = 13
-			label.TextStrokeTransparency = 0.35
-			label.TextColor3 = GameConfig.Teams[team].Color
-			label.Text = displayName
-			label.Parent = billboard
+		-- Capuche Tech Fleece posée à l'arrière du col
+		attachWeldedPart(
+			model,
+			torso,
+			"TechHood",
+			Vector3.new(1.18, 0.56, 0.54),
+			palette.Hoodie,
+			Enum.Material.Fabric,
+			CFrame.new(0, 0.62, 0.34) * CFrame.Angles(math.rad(-18), 0, 0)
+		)
+	end
+
+	if lowerTorso ~= nil and lowerTorso:IsA("BasePart") then
+		attachWeldedPart(model, lowerTorso, "TechZipLower", Vector3.new(0.07, 0.45, 0.06), palette.Tape, Enum.Material.SmoothPlastic, CFrame.new(0, 0.05, -0.51))
+	end
+
+	-- Poche zippée latérale noire sur la cuisse droite (signature pantalon Tech Fleece)
+	if rightLeg ~= nil and rightLeg:IsA("BasePart") then
+		attachWeldedPart(
+			model,
+			rightLeg,
+			"TechLegPocket",
+			Vector3.new(0.08, 0.82, 0.30),
+			palette.Tape,
+			Enum.Material.SmoothPlastic,
+			CFrame.new(0.46, -0.05, 0)
+		)
+	end
+
+	-- Baskets blanches contrastées
+	for idx, foot in { leftFoot, rightFoot } do
+		if foot ~= nil and foot:IsA("BasePart") then
+			local yOff = if foot.Name == "LeftFoot" or foot.Name == "RightFoot" then -0.05 else -0.82
+			attachWeldedPart(
+				model,
+				foot,
+				"SneakerBody_" .. tostring(idx),
+				Vector3.new(0.98, 0.34, 1.15),
+				palette.Shoes,
+				Enum.Material.Leather,
+				CFrame.new(0, yOff, -0.06)
+			)
+			attachWeldedPart(
+				model,
+				foot,
+				"SneakerSole_" .. tostring(idx),
+				Vector3.new(1.02, 0.14, 1.20),
+				Color3.fromRGB(250, 250, 252),
+				Enum.Material.SmoothPlastic,
+				CFrame.new(0, yOff - 0.16, -0.06)
+			)
 		end
 	end
 
+	-- Cagoule noire (Ski Mask) + visière tactique discrète
+	if head ~= nil and head:IsA("BasePart") then
+		attachWeldedPart(
+			model,
+			head,
+			"SkiMask",
+			Vector3.new(1.24, 1.24, 1.24),
+			Color3.fromRGB(20, 22, 26),
+			Enum.Material.Fabric,
+			CFrame.identity
+		)
+		-- Fente peau autour des yeux
+		attachWeldedPart(
+			model,
+			head,
+			"SkiMask_Eyes",
+			Vector3.new(0.84, 0.24, 0.12),
+			Color3.fromRGB(204, 166, 134),
+			Enum.Material.SmoothPlastic,
+			CFrame.new(0, 0.10, -0.58)
+		)
+		-- Lunettes teintées / accent équipe
+		attachWeldedPart(
+			model,
+			head,
+			"TacticalShades",
+			Vector3.new(0.88, 0.20, 0.12),
+			if MatchRegistry.Mode == "TDM" then GameConfig.Teams[team].Color else Color3.fromRGB(28, 32, 38),
+			Enum.Material.Glass,
+			CFrame.new(0, 0.11, -0.62)
+		)
+	end
+end
+
+local function attachBotVisualGear(model: Model, bot: BotRuntime): BasePart?
+	local team = bot.Spec.Team
+	local displayName = bot.Spec.Name
+	local weaponId = bot.Spec.WeaponId
+	local head = model:FindFirstChild("Head")
+	local rightArm = model:FindFirstChild("RightHand")
+		or model:FindFirstChild("Right Arm")
+		or model:FindFirstChild("UpperTorso")
+		or model:FindFirstChild("Torso")
+
+	if isNikeTechBot(team) then
+		local palette = NikeTechPalettes[((bot.PaletteIndex - 1) % #NikeTechPalettes) + 1]
+		attachNikeTechDetails(model, palette, displayName, team)
+	elseif head ~= nil and head:IsA("BasePart") then
+		attachWeldedPart(
+			model,
+			head,
+			"TacticalVisor",
+			Vector3.new(0.85, 0.24, 0.25),
+			GameConfig.Teams[team].Color,
+			Enum.Material.Neon,
+			CFrame.new(0, 0.08, -0.48)
+		)
+	end
+
+	-- Tag allié bleu uniquement pour les coéquipiers en MME
+	if head ~= nil and head:IsA("BasePart") and MatchRegistry.Mode == "TDM" then
+		local billboard = Instance.new("BillboardGui")
+		billboard.Name = "AllyTag"
+		billboard.Size = UDim2.fromOffset(120, 28)
+		billboard.StudsOffset = Vector3.new(0, 2.3, 0)
+		billboard.AlwaysOnTop = false
+		billboard.MaxDistance = 85
+		billboard.Adornee = head
+		billboard.Parent = model
+
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.fromScale(1, 1)
+		label.BackgroundTransparency = 1
+		label.Font = Enum.Font.GothamBold
+		label.TextSize = 13
+		label.TextStrokeTransparency = 0.35
+		label.TextColor3 = GameConfig.Teams[team].Color
+		label.Text = displayName
+		label.Parent = billboard
+	end
+
+	-- Modèle d'arme détaillé via WeaponModelBuilder
 	if rightArm ~= nil and rightArm:IsA("BasePart") then
 		local stats = WeaponConfig.Weapons[weaponId]
-		local gun = Instance.new("Part")
-		gun.Name = "BotWeapon"
-		gun.Size = Vector3.new(0.24, 0.34, stats.ViewmodelSize.Z * 0.9)
-		gun.Color = stats.ViewmodelColor
-		gun.Material = Enum.Material.Metal
-		gun.CanCollide = false
-		gun.CanQuery = false
-		gun.CanTouch = false
-		gun.Massless = true
-		gun.CFrame = rightArm.CFrame * CFrame.new(0, -0.2, -0.75)
-		gun.Parent = model
-
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = rightArm
-		weld.Part1 = gun
-		weld.Parent = gun
-
-		local muzzle = Instance.new("Part")
-		muzzle.Name = "BotMuzzle"
-		muzzle.Size = Vector3.new(0.12, 0.12, 0.12)
-		muzzle.Transparency = 1
-		muzzle.CanCollide = false
-		muzzle.CanQuery = false
-		muzzle.CanTouch = false
-		muzzle.Massless = true
-		muzzle.CFrame = gun.CFrame * getWeaponMuzzleOffset(weaponId)
-		muzzle.Parent = model
-
-		local muzzleWeld = Instance.new("WeldConstraint")
-		muzzleWeld.Part0 = gun
-		muzzleWeld.Part1 = muzzle
-		muzzleWeld.Parent = muzzle
-
-		return muzzle
+		return WeaponModelBuilder.AttachWorldModel(stats, rightArm, model)
 	end
 
 	return nil
 end
 
-local function buildFallbackR6Rig(team: TeamId, displayName: string): Model
+local function buildFallbackR6Rig(torsoColor: Color3, pantsColor: Color3, displayName: string): Model
 	local model = Instance.new("Model")
 	model.Name = displayName
 
-	local teamColors = GameConfig.Teams[team]
-	local skinColor = Color3.fromRGB(215, 178, 146)
-	local legColor = Color3.fromRGB(40, 44, 52)
+	local skinColor = Color3.fromRGB(210, 172, 140)
 
 	local function createLimb(name: string, size: Vector3, color: Color3): Part
 		local part = Instance.new("Part")
@@ -190,12 +371,12 @@ local function buildFallbackR6Rig(team: TeamId, displayName: string): Model
 	hrp.Transparency = 1
 	hrp.CanCollide = false
 
-	local torso = createLimb("Torso", Vector3.new(2, 2, 1), teamColors.TorsoColor)
+	local torso = createLimb("Torso", Vector3.new(2, 2, 1), torsoColor)
 	local head = createLimb("Head", Vector3.new(1.2, 1.2, 1.2), skinColor)
-	local leftArm = createLimb("Left Arm", Vector3.new(1, 2, 1), teamColors.TorsoColor)
-	local rightArm = createLimb("Right Arm", Vector3.new(1, 2, 1), teamColors.TorsoColor)
-	local leftLeg = createLimb("Left Leg", Vector3.new(1, 2, 1), legColor)
-	local rightLeg = createLimb("Right Leg", Vector3.new(1, 2, 1), legColor)
+	local leftArm = createLimb("Left Arm", Vector3.new(1, 2, 1), torsoColor)
+	local rightArm = createLimb("Right Arm", Vector3.new(1, 2, 1), torsoColor)
+	local leftLeg = createLimb("Left Leg", Vector3.new(1, 2, 1), pantsColor)
+	local rightLeg = createLimb("Right Leg", Vector3.new(1, 2, 1), pantsColor)
 
 	leftLeg.CanCollide = false
 	rightLeg.CanCollide = false
@@ -228,33 +409,40 @@ local function buildFallbackR6Rig(team: TeamId, displayName: string): Model
 	return model
 end
 
-local function buildBotRig(spec: BotSpec): Model
-	local teamColors = GameConfig.Teams[spec.Team]
-	local torsoColor = if spec.Team == "FFA"
-		then Color3.fromHSV(rng:NextNumber(), 0.55, 0.65)
-		else teamColors.TorsoColor
+local function buildBotRig(bot: BotRuntime): Model
+	local spec = bot.Spec
+	local torsoColor: Color3
+	local pantsColor: Color3
+
+	if isNikeTechBot(spec.Team) then
+		local palette = NikeTechPalettes[((bot.PaletteIndex - 1) % #NikeTechPalettes) + 1]
+		torsoColor = palette.Hoodie
+		pantsColor = palette.Pants
+	else
+		torsoColor = GameConfig.Teams[spec.Team].TorsoColor
+		pantsColor = Color3.fromRGB(36, 40, 48)
+	end
 
 	local desc = Instance.new("HumanoidDescription")
-	desc.HeadColor = Color3.fromRGB(214, 176, 144)
+	desc.HeadColor = Color3.fromRGB(210, 172, 140)
 	desc.TorsoColor = torsoColor
 	desc.LeftArmColor = torsoColor
 	desc.RightArmColor = torsoColor
-	desc.LeftLegColor = Color3.fromRGB(38, 42, 48)
-	desc.RightLegColor = Color3.fromRGB(38, 42, 48)
+	desc.LeftLegColor = pantsColor
+	desc.RightLegColor = pantsColor
 
 	local ok, created = pcall(function()
 		return Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
 	end)
 
 	local model: Model
-	if ok and created ~= nil and created:IsA("Model") then
-		model = created
+	if ok and created ~= nil and (created :: Instance):IsA("Model") then
+		model = created :: Model
 		model.Name = spec.Name
 	else
-		model = buildFallbackR6Rig(spec.Team, spec.Name)
+		model = buildFallbackR6Rig(torsoColor, pantsColor, spec.Name)
 	end
 
-	-- Suppression du script Health natif pour laisser la régénération CoD agir
 	local defaultHealth = model:FindFirstChild("Health")
 	if defaultHealth ~= nil then
 		defaultHealth:Destroy()
@@ -281,7 +469,7 @@ local function spawnBotBody(bot: BotRuntime): ()
 	local diff = GameConfig.Difficulties[MatchRegistry.Difficulty]
 	local stats = WeaponConfig.Weapons[bot.Spec.WeaponId]
 
-	local model = buildBotRig(bot.Spec)
+	local model = buildBotRig(bot)
 	model:SetAttribute("IsBot", true)
 	model:SetAttribute("ParticipantId", bot.Spec.Id)
 	model:SetAttribute("BotDisplayName", bot.Spec.Name)
@@ -300,7 +488,7 @@ local function spawnBotBody(bot: BotRuntime): ()
 		humanoid.WalkSpeed = diff.MoveSpeed
 	end
 
-	local muzzlePart = attachBotVisualGear(model, bot.Spec.Team, bot.Spec.WeaponId, bot.Spec.Name)
+	local muzzlePart = attachBotVisualGear(model, bot)
 	SpawnManager.ApplySpawnProtection(model, GameConfig.Match.SpawnProtectionSeconds)
 
 	bot.Model = model
@@ -310,6 +498,7 @@ local function spawnBotBody(bot: BotRuntime): ()
 	bot.MuzzlePart = muzzlePart
 	bot.MagAmmo = stats.MagazineSize
 	bot.IsReloading = false
+	bot.FlashedUntilClock = 0
 	bot.TargetModel = nil
 	bot.BurstRemaining = 0
 	bot.Waypoints = {}
@@ -456,7 +645,6 @@ local function performBotShot(bot: BotRuntime, targetModel: Model): ()
 	local stats = WeaponConfig.Weapons[bot.Spec.WeaponId]
 	local diff = GameConfig.Difficulties[MatchRegistry.Difficulty]
 
-	-- Les bots visent principalement le torse avec une chance de viser la tête
 	local aimPart = if (targetHead ~= nil and targetHead:IsA("BasePart") and rng:NextNumber() < 0.25)
 		then targetHead
 		else targetTorso
@@ -465,10 +653,9 @@ local function performBotShot(bot: BotRuntime, targetModel: Model): ()
 	local baseDir = (aimPart.Position - origin).Unit
 	local lookCF = CFrame.lookAt(origin, origin + baseDir)
 
-	local maxRad = math.rad(diff.SpreadDeg)
-	local angle = rng:NextNumber(0, math.pi * 2)
-	local radius = math.sqrt(rng:NextNumber()) * maxRad
-	local spreadDir = (lookCF * CFrame.Angles(math.sin(angle) * radius, math.cos(angle) * radius, 0)).LookVector.Unit
+	local pellets = math.max(1, stats.Pellets)
+	local spreadDeg = diff.SpreadDeg + (if pellets > 1 then 3.0 else 0)
+	local maxRad = math.rad(spreadDeg)
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -480,35 +667,51 @@ local function performBotShot(bot: BotRuntime, targetModel: Model): ()
 	end
 	params.FilterDescendantsInstances = filterList
 
-	local hitResult = Workspace:Raycast(origin, spreadDir * stats.Range, params)
-	local endPos = if hitResult ~= nil then hitResult.Position else (origin + spreadDir * stats.Range)
-	local hitNormal = if hitResult ~= nil then hitResult.Normal else nil
-	local hitFlesh = false
+	local muzzleStart = if bot.MuzzlePart ~= nil then bot.MuzzlePart.Position else origin
+	local lastEndPos = origin + baseDir * stats.Range
+	local lastHitNormal: Vector3? = nil
+	local lastHitFlesh = false
 
-	if hitResult ~= nil then
-		local current: Instance? = hitResult.Instance
-		local hitModel: Model? = nil
-		while current ~= nil and current ~= Workspace do
-			if current:IsA("Model") and current:FindFirstChildOfClass("Humanoid") ~= nil then
-				hitModel = current
-				break
+	for p = 1, pellets do
+		local angle = rng:NextNumber(0, math.pi * 2)
+		local radius = math.sqrt(rng:NextNumber()) * maxRad
+		local spreadDir = (lookCF * CFrame.Angles(math.sin(angle) * radius, math.cos(angle) * radius, 0)).LookVector.Unit
+
+		local hitResult = Workspace:Raycast(origin, spreadDir * stats.Range, params)
+		local endPos = if hitResult ~= nil then hitResult.Position else (origin + spreadDir * stats.Range)
+		local hitNormal = if hitResult ~= nil then hitResult.Normal else nil
+		local hitFlesh = false
+
+		if hitResult ~= nil then
+			local current: Instance? = hitResult.Instance
+			local hitModel: Model? = nil
+			while current ~= nil and current ~= Workspace do
+				if current:IsA("Model") and current:FindFirstChildOfClass("Humanoid") ~= nil then
+					hitModel = current
+					break
+				end
+				current = current.Parent
 			end
-			current = current.Parent
+
+			if hitModel ~= nil then
+				hitFlesh = true
+				local isHeadshot = (hitResult.Instance.Name == "Head")
+				local rawDamage = if isHeadshot
+					then stats.Damage * stats.HeadshotMultiplier
+					else stats.Damage
+				MatchRegistry.ApplyDamage(myModel, hitModel, rawDamage, stats.Id, isHeadshot)
+			end
 		end
 
-		if hitModel ~= nil then
-			hitFlesh = true
-			local isHeadshot = (hitResult.Instance.Name == "Head")
-			local rawDamage = if isHeadshot
-				then stats.Damage * stats.HeadshotMultiplier
-				else stats.Damage
-			MatchRegistry.ApplyDamage(myModel, hitModel, rawDamage, stats.Id, isHeadshot)
+		if p == 1 then
+			lastEndPos = endPos
+			lastHitNormal = hitNormal
+			lastHitFlesh = hitFlesh
 		end
 	end
 
-	local muzzleStart = if bot.MuzzlePart ~= nil then bot.MuzzlePart.Position else origin
 	if bulletFXRemote ~= nil then
-		bulletFXRemote:FireAllClients(muzzleStart, endPos, hitNormal, hitFlesh, stats.Id)
+		bulletFXRemote:FireAllClients(muzzleStart, lastEndPos, lastHitNormal, lastHitFlesh, stats.Id)
 	end
 end
 
@@ -546,7 +749,6 @@ local function pickPatrolDestination(bot: BotRuntime): Vector3
 		return patrolPoints[rng:NextInteger(1, #patrolPoints)]
 	end
 
-	-- Parfois converge vers la zone d'un ennemi pour garder l'action dynamique
 	local myModel = bot.Model
 	if myModel ~= nil then
 		for _, player in Players:GetPlayers() do
@@ -575,11 +777,17 @@ local function stepBot(bot: BotRuntime, now: number, dt: number): ()
 		return
 	end
 
+	-- Étourdissement par grenade Flash
+	if now < bot.FlashedUntilClock then
+		humanoid.WalkSpeed = 5
+		humanoid:Move(rootPart.CFrame.RightVector * 0.5)
+		return
+	end
+
 	local diff = GameConfig.Difficulties[MatchRegistry.Difficulty]
 	local stats = WeaponConfig.Weapons[bot.Spec.WeaponId]
 	humanoid.WalkSpeed = diff.MoveSpeed
 
-	-- Gestion du rechargement
 	if bot.IsReloading then
 		if now >= bot.ReloadEndClock then
 			bot.IsReloading = false
@@ -587,8 +795,8 @@ local function stepBot(bot: BotRuntime, now: number, dt: number): ()
 		end
 	end
 
-	-- Détection de cible visible
-	local visibleEnemy = findNearestVisibleEnemy(bot, diff.DetectionRange)
+	local effectiveRange = math.min(diff.DetectionRange, stats.Range)
+	local visibleEnemy = findNearestVisibleEnemy(bot, effectiveRange)
 	if visibleEnemy ~= nil then
 		if bot.TargetModel ~= visibleEnemy then
 			bot.TargetModel = visibleEnemy
@@ -603,7 +811,6 @@ local function stepBot(bot: BotRuntime, now: number, dt: number): ()
 		end
 	end
 
-	-- Comportement de combat
 	if bot.TargetModel ~= nil and visibleEnemy ~= nil then
 		local targetRoot = bot.TargetModel:FindFirstChild("HumanoidRootPart")
 		if targetRoot ~= nil and targetRoot:IsA("BasePart") then
@@ -614,7 +821,6 @@ local function stepBot(bot: BotRuntime, now: number, dt: number): ()
 				rootPart.CFrame = rootPart.CFrame:Lerp(targetCF, math.min(1, dt * 12))
 			end
 
-			-- Strafe tactique pendant le duel
 			if now >= bot.NextStrafeClock then
 				bot.NextStrafeClock = now + rng:NextNumber(0.55, 1.25)
 				if rng:NextNumber() < diff.StrafeChance then
@@ -629,14 +835,15 @@ local function stepBot(bot: BotRuntime, now: number, dt: number): ()
 			local forward = if dist > 0.1 then toEnemy.Unit else rootPart.CFrame.LookVector
 			local right = forward:Cross(Vector3.yAxis)
 			local moveVec = right * bot.StrafeDir
-			if dist > 48 and bot.Spec.WeaponId ~= "INTERVENTION" then
+			if stats.Category == "Shotgun" and dist > 26 then
+				moveVec += forward * 0.9
+			elseif dist > 48 and stats.Category ~= "Sniper" then
 				moveVec += forward * 0.65
 			elseif dist < 12 then
 				moveVec -= forward * 0.6
 			end
 			humanoid:Move(moveVec)
 
-			-- Tir par rafales après temps de réaction
 			if not bot.IsReloading and (now - bot.FirstSpottedClock) >= diff.ReactionDelay then
 				if bot.MagAmmo <= 0 then
 					bot.IsReloading = true
@@ -660,7 +867,6 @@ local function stepBot(bot: BotRuntime, now: number, dt: number): ()
 		end
 	end
 
-	-- Mode patrouille / navigation
 	humanoid.AutoRotate = true
 
 	if (rootPart.Position - bot.LastCheckPos).Magnitude < 1.2 then
@@ -691,6 +897,19 @@ local function stepBot(bot: BotRuntime, now: number, dt: number): ()
 		end
 	else
 		humanoid:Move(rootPart.CFrame.LookVector)
+	end
+end
+
+function BotManager.ApplyFlashbang(flashPos: Vector3, radius: number, duration: number): ()
+	local now = os.clock()
+	for _, bot in activeBots do
+		if not bot.IsDead and bot.Model ~= nil and bot.HeadPart ~= nil then
+			local dist = (bot.HeadPart.Position - flashPos).Magnitude
+			if dist <= radius and hasLineOfSight(bot.Model, flashPos + Vector3.new(0, 0.5, 0), bot.HeadPart.Position) then
+				bot.FlashedUntilClock = math.max(bot.FlashedUntilClock, now + duration)
+				bot.TargetModel = nil
+			end
+		end
 	end
 end
 
@@ -730,9 +949,10 @@ end
 
 function BotManager.SpawnBots(specs: { BotSpec }): ()
 	BotManager.ClearAllBots()
-	for _, spec in specs do
+	for idx, spec in specs do
 		local runtime: BotRuntime = {
 			Spec = spec,
+			PaletteIndex = idx,
 			Model = nil,
 			Humanoid = nil,
 			RootPart = nil,
@@ -741,6 +961,7 @@ function BotManager.SpawnBots(specs: { BotSpec }): ()
 			MagAmmo = WeaponConfig.Weapons[spec.WeaponId].MagazineSize,
 			IsReloading = false,
 			ReloadEndClock = 0,
+			FlashedUntilClock = 0,
 			TargetModel = nil,
 			FirstSpottedClock = 0,
 			LastSightClock = 0,

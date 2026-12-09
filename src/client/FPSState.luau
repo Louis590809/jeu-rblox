@@ -5,36 +5,63 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 
 export type WeaponId = WeaponConfig.WeaponId
+export type GrenadeId = WeaponConfig.GrenadeId
 export type MatchPhase = GameConfig.MatchPhase
 
 export type Snapshot = {
+	PrimaryId: WeaponId,
+	SecondaryId: WeaponId,
+	EquippedSlot: number,
 	WeaponId: WeaponId,
 	MagAmmo: number,
 	ReserveAmmo: number,
 	IsReloading: boolean,
 	ReloadEndTime: number,
 	ReloadDuration: number,
+	GrenadeId: GrenadeId,
+	GrenadeCount: number,
+	IsCookingGrenade: boolean,
+	GrenadeCookAlpha: number,
 	AdsAlpha: number,
+	IsScopeActive: boolean,
+	IsHoldingBreath: boolean,
+	ScopeHoldBreathAlpha: number,
 	CurrentSpreadDeg: number,
 	IsSprinting: boolean,
 	IsSliding: boolean,
 	MatchPhase: MatchPhase,
+	IsArsenalOpen: boolean,
 }
 
 export type Listener = (snapshot: Snapshot) -> ()
 
+local defaultPrimary = WeaponConfig.DefaultLoadout.PrimaryId
+local defaultSecondary = WeaponConfig.DefaultLoadout.SecondaryId
+local defaultGrenade = WeaponConfig.DefaultLoadout.GrenadeId
+
 local currentSnapshot: Snapshot = {
-	WeaponId = "M4A1",
-	MagAmmo = WeaponConfig.Weapons.M4A1.MagazineSize,
-	ReserveAmmo = WeaponConfig.Weapons.M4A1.MaxReserveAmmo,
+	PrimaryId = defaultPrimary,
+	SecondaryId = defaultSecondary,
+	EquippedSlot = 1,
+	WeaponId = defaultPrimary,
+	MagAmmo = WeaponConfig.Weapons[defaultPrimary].MagazineSize,
+	ReserveAmmo = WeaponConfig.Weapons[defaultPrimary].MaxReserveAmmo,
 	IsReloading = false,
 	ReloadEndTime = 0,
-	ReloadDuration = WeaponConfig.Weapons.M4A1.ReloadTime,
+	ReloadDuration = WeaponConfig.Weapons[defaultPrimary].ReloadTime,
+	GrenadeId = defaultGrenade,
+	GrenadeCount = WeaponConfig.Grenades[defaultGrenade].MaxCount,
+	IsCookingGrenade = false,
+	GrenadeCookAlpha = 0,
 	AdsAlpha = 0,
-	CurrentSpreadDeg = WeaponConfig.Weapons.M4A1.Spread.BaseDeg,
+	IsScopeActive = false,
+	IsHoldingBreath = false,
+	ScopeHoldBreathAlpha = 1,
+	CurrentSpreadDeg = WeaponConfig.Weapons[defaultPrimary].Spread.BaseDeg,
 	IsSprinting = false,
 	IsSliding = false,
 	MatchPhase = "ModeSelect",
+	IsArsenalOpen = false,
 }
 
 local listeners: { Listener } = {}

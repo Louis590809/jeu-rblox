@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
 
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 local AudioManager = require(script.Parent.AudioManager)
@@ -17,8 +18,8 @@ local playerGui = localPlayer:WaitForChild("PlayerGui") :: PlayerGui
 
 local remotesFolder = ReplicatedStorage:WaitForChild("Remotes")
 local combatFeedbackRemote = remotesFolder:WaitForChild("CombatFeedback") :: RemoteEvent
+local grenadeFXRemote = remotesFolder:WaitForChild("GrenadeFX") :: RemoteEvent
 
--- Création propre du ScreenGui principal
 local existingGui = playerGui:FindFirstChild("CoD_HUD")
 if existingGui ~= nil then
 	existingGui:Destroy()
@@ -37,12 +38,13 @@ local function addCorner(parent: GuiObject, radiusPx: number): ()
 	corner.Parent = parent
 end
 
-local function addStroke(parent: GuiObject, color: Color3, transparency: number): ()
+local function addStroke(parent: GuiObject, color: Color3, transparency: number): UIStroke
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = color
 	stroke.Thickness = 1
 	stroke.Transparency = transparency
 	stroke.Parent = parent
+	return stroke
 end
 
 -- Vignette rouge lors de dégâts critiques
@@ -59,7 +61,7 @@ vignetteStroke.Transparency = 1
 vignetteStroke.Parent = lowHealthVignette
 
 -- ==========================================
--- 1. RÉTICULE DYNAMIQUE & POINT DE VISÉE ADS
+-- 1. RÉTICULE HIPFIRE (MASQUÉ EN IRON SIGHT)
 -- ==========================================
 local reticleRoot = Instance.new("Frame")
 reticleRoot.Name = "ReticleRoot"
@@ -97,6 +99,148 @@ local barLeft = makeCrosshairBar("Left", 10, 2)
 local barRight = makeCrosshairBar("Right", 10, 2)
 
 -- ==========================================
+-- 1B. LUNETTE SNIPER MIL-DOT HAUTE PRÉCISION
+-- ==========================================
+local scopeOverlay = Instance.new("Frame")
+scopeOverlay.Name = "SniperScopeOverlay"
+scopeOverlay.Size = UDim2.fromScale(1, 1)
+scopeOverlay.BackgroundTransparency = 1
+scopeOverlay.Visible = false
+scopeOverlay.ZIndex = 4
+scopeOverlay.Parent = screenGui
+
+local scopeCircle = Instance.new("Frame")
+scopeCircle.Name = "ScopeLensCircle"
+scopeCircle.AnchorPoint = Vector2.new(0.5, 0.5)
+scopeCircle.Position = UDim2.fromScale(0.5, 0.5)
+scopeCircle.Size = UDim2.fromScale(0.78, 0.78)
+scopeCircle.BackgroundColor3 = Color3.fromRGB(165, 205, 225)
+scopeCircle.BackgroundTransparency = 0.94
+scopeCircle.BorderSizePixel = 0
+scopeCircle.Parent = scopeOverlay
+
+local scopeAspect = Instance.new("UIAspectRatioConstraint")
+scopeAspect.AspectRatio = 1
+scopeAspect.Parent = scopeCircle
+
+local circleCorner = Instance.new("UICorner")
+circleCorner.CornerRadius = UDim.new(0.5, 0)
+circleCorner.Parent = scopeCircle
+
+-- Masque noir périphérique épais autour du cercle optique
+local outerMaskStroke = Instance.new("UIStroke")
+outerMaskStroke.Color = Color3.fromRGB(4, 5, 7)
+outerMaskStroke.Thickness = 1100
+outerMaskStroke.Transparency = 0
+outerMaskStroke.Parent = scopeCircle
+
+local innerBevel = Instance.new("Frame")
+innerBevel.Size = UDim2.fromScale(1, 1)
+innerBevel.BackgroundTransparency = 1
+innerBevel.Parent = scopeCircle
+local innerCorner = Instance.new("UICorner")
+innerCorner.CornerRadius = UDim.new(0.5, 0)
+innerCorner.Parent = innerBevel
+local innerStroke = Instance.new("UIStroke")
+innerStroke.Color = Color3.fromRGB(22, 26, 32)
+innerStroke.Thickness = 6
+innerStroke.Parent = innerBevel
+
+-- Lignes fines du réticule Mil-Dot
+local hLine = Instance.new("Frame")
+hLine.AnchorPoint = Vector2.new(0.5, 0.5)
+hLine.Position = UDim2.fromScale(0.5, 0.5)
+hLine.Size = UDim2.new(1, 0, 0, 1)
+hLine.BackgroundColor3 = Color3.fromRGB(14, 16, 18)
+hLine.BorderSizePixel = 0
+hLine.Parent = scopeCircle
+
+local vLine = Instance.new("Frame")
+vLine.AnchorPoint = Vector2.new(0.5, 0.5)
+vLine.Position = UDim2.fromScale(0.5, 0.5)
+vLine.Size = UDim2.new(0, 1, 1, 0)
+vLine.BackgroundColor3 = Color3.fromRGB(14, 16, 18)
+vLine.BorderSizePixel = 0
+vLine.Parent = scopeCircle
+
+-- Piliers extérieurs épais
+local function makeStadiaPost(anchor: Vector2, pos: UDim2, size: UDim2): ()
+	local post = Instance.new("Frame")
+	post.AnchorPoint = anchor
+	post.Position = pos
+	post.Size = size
+	post.BackgroundColor3 = Color3.fromRGB(10, 12, 14)
+	post.BorderSizePixel = 0
+	post.Parent = scopeCircle
+end
+makeStadiaPost(Vector2.new(0, 0.5), UDim2.fromScale(0, 0.5), UDim2.new(0.24, 0, 0, 5))
+makeStadiaPost(Vector2.new(1, 0.5), UDim2.fromScale(1, 0.5), UDim2.new(0.24, 0, 0, 5))
+makeStadiaPost(Vector2.new(0.5, 1), UDim2.fromScale(0.5, 1), UDim2.new(0, 5, 0.24, 0))
+
+-- Graduations Mil-Dot
+for _, step in { -3, -2, -1, 1, 2, 3 } do
+	local offset = step * 0.065
+	local hDot = Instance.new("Frame")
+	hDot.AnchorPoint = Vector2.new(0.5, 0.5)
+	hDot.Position = UDim2.fromScale(0.5 + offset, 0.5)
+	hDot.Size = UDim2.fromOffset(4, 4)
+	hDot.BackgroundColor3 = Color3.fromRGB(12, 14, 16)
+	hDot.BorderSizePixel = 0
+	hDot.Parent = scopeCircle
+	addCorner(hDot, 4)
+
+	local vDot = Instance.new("Frame")
+	vDot.AnchorPoint = Vector2.new(0.5, 0.5)
+	vDot.Position = UDim2.fromScale(0.5, 0.5 + offset)
+	vDot.Size = UDim2.fromOffset(4, 4)
+	vDot.BackgroundColor3 = Color3.fromRGB(12, 14, 16)
+	vDot.BorderSizePixel = 0
+	vDot.Parent = scopeCircle
+	addCorner(vDot, 4)
+end
+
+local scopeCenterDot = Instance.new("Frame")
+scopeCenterDot.AnchorPoint = Vector2.new(0.5, 0.5)
+scopeCenterDot.Position = UDim2.fromScale(0.5, 0.5)
+scopeCenterDot.Size = UDim2.fromOffset(4, 4)
+scopeCenterDot.BackgroundColor3 = Color3.fromRGB(255, 60, 60)
+scopeCenterDot.BorderSizePixel = 0
+scopeCenterDot.Parent = scopeCircle
+addCorner(scopeCenterDot, 4)
+
+-- Jauge de souffle (Shift)
+local breathHolder = Instance.new("Frame")
+breathHolder.AnchorPoint = Vector2.new(0.5, 0)
+breathHolder.Position = UDim2.fromScale(0.5, 0.86)
+breathHolder.Size = UDim2.fromOffset(180, 24)
+breathHolder.BackgroundTransparency = 1
+breathHolder.Parent = scopeOverlay
+
+local breathLabel = Instance.new("TextLabel")
+breathLabel.Size = UDim2.new(1, 0, 0, 14)
+breathLabel.BackgroundTransparency = 1
+breathLabel.Font = Enum.Font.GothamBold
+breathLabel.TextSize = 11
+breathLabel.TextColor3 = Color3.fromRGB(215, 224, 236)
+breathLabel.Text = "[SHIFT] RETENIR SOUFFLE"
+breathLabel.Parent = breathHolder
+
+local breathBg = Instance.new("Frame")
+breathBg.Position = UDim2.fromOffset(15, 17)
+breathBg.Size = UDim2.new(1, -30, 0, 4)
+breathBg.BackgroundColor3 = Color3.fromRGB(38, 42, 48)
+breathBg.BorderSizePixel = 0
+breathBg.Parent = breathHolder
+addCorner(breathBg, 2)
+
+local breathFill = Instance.new("Frame")
+breathFill.Size = UDim2.fromScale(1, 1)
+breathFill.BackgroundColor3 = Color3.fromRGB(95, 195, 255)
+breathFill.BorderSizePixel = 0
+breathFill.Parent = breathBg
+addCorner(breathFill, 2)
+
+-- ==========================================
 -- 2. HITMARKER VISUEL (4 BRANCHES EN X)
 -- ==========================================
 local hitmarkerRoot = Instance.new("Frame")
@@ -105,6 +249,7 @@ hitmarkerRoot.AnchorPoint = Vector2.new(0.5, 0.5)
 hitmarkerRoot.Position = UDim2.fromScale(0.5, 0.5)
 hitmarkerRoot.Size = UDim2.fromOffset(44, 44)
 hitmarkerRoot.BackgroundTransparency = 1
+hitmarkerRoot.ZIndex = 8
 hitmarkerRoot.Parent = screenGui
 
 type HitTick = {
@@ -168,6 +313,7 @@ killFeedContainer.AnchorPoint = Vector2.new(0.5, 0)
 killFeedContainer.Position = UDim2.fromScale(0.5, 0.62)
 killFeedContainer.Size = UDim2.fromOffset(360, 140)
 killFeedContainer.BackgroundTransparency = 1
+killFeedContainer.ZIndex = 7
 killFeedContainer.Parent = screenGui
 
 local killFeedLayout = Instance.new("UIListLayout")
@@ -238,6 +384,7 @@ healthPanel.Size = UDim2.fromOffset(250, 64)
 healthPanel.BackgroundColor3 = Color3.fromRGB(14, 16, 20)
 healthPanel.BackgroundTransparency = 0.28
 healthPanel.BorderSizePixel = 0
+healthPanel.ZIndex = 6
 healthPanel.Parent = screenGui
 addCorner(healthPanel, 8)
 addStroke(healthPanel, Color3.fromRGB(255, 255, 255), 0.85)
@@ -269,29 +416,30 @@ healthBarFill.Parent = healthBarBg
 addCorner(healthBarFill, 5)
 
 -- ==========================================
--- 5. PANNEAU MUNITIONS & ARME (BAS DROITE)
+-- 5. PANNEAU MUNITIONS, ARME & GRENADE (BAS DROITE)
 -- ==========================================
 local ammoPanel = Instance.new("Frame")
 ammoPanel.Name = "AmmoPanel"
 ammoPanel.AnchorPoint = Vector2.new(1, 1)
 ammoPanel.Position = UDim2.new(1, -28, 1, -28)
-ammoPanel.Size = UDim2.fromOffset(280, 96)
+ammoPanel.Size = UDim2.fromOffset(304, 114)
 ammoPanel.BackgroundColor3 = Color3.fromRGB(14, 16, 20)
 ammoPanel.BackgroundTransparency = 0.28
 ammoPanel.BorderSizePixel = 0
+ammoPanel.ZIndex = 6
 ammoPanel.Parent = screenGui
 addCorner(ammoPanel, 8)
 addStroke(ammoPanel, Color3.fromRGB(255, 255, 255), 0.85)
 
 local weaponNameLabel = Instance.new("TextLabel")
 weaponNameLabel.Position = UDim2.fromOffset(14, 8)
-weaponNameLabel.Size = UDim2.fromOffset(180, 20)
+weaponNameLabel.Size = UDim2.fromOffset(200, 20)
 weaponNameLabel.BackgroundTransparency = 1
 weaponNameLabel.Font = Enum.Font.GothamBold
 weaponNameLabel.TextSize = 14
 weaponNameLabel.TextXAlignment = Enum.TextXAlignment.Left
 weaponNameLabel.TextColor3 = Color3.fromRGB(205, 212, 222)
-weaponNameLabel.Text = "M4A1 Tactical"
+weaponNameLabel.Text = "M4A1 TACTICAL"
 weaponNameLabel.Parent = ammoPanel
 
 local slotIndicatorLabel = Instance.new("TextLabel")
@@ -303,7 +451,7 @@ slotIndicatorLabel.Font = Enum.Font.GothamMedium
 slotIndicatorLabel.TextSize = 12
 slotIndicatorLabel.TextXAlignment = Enum.TextXAlignment.Right
 slotIndicatorLabel.TextColor3 = Color3.fromRGB(150, 160, 175)
-slotIndicatorLabel.Text = "[1]  2   3"
+slotIndicatorLabel.Text = "[1]  2"
 slotIndicatorLabel.Parent = ammoPanel
 
 local magAmmoLabel = Instance.new("TextLabel")
@@ -328,16 +476,28 @@ reserveAmmoLabel.TextColor3 = Color3.fromRGB(152, 162, 178)
 reserveAmmoLabel.Text = "/ 120"
 reserveAmmoLabel.Parent = ammoPanel
 
--- Indicateur central de rechargement
+local grenadeInfoLabel = Instance.new("TextLabel")
+grenadeInfoLabel.Position = UDim2.fromOffset(14, 82)
+grenadeInfoLabel.Size = UDim2.new(1, -28, 0, 22)
+grenadeInfoLabel.BackgroundTransparency = 1
+grenadeInfoLabel.Font = Enum.Font.GothamBold
+grenadeInfoLabel.TextSize = 12
+grenadeInfoLabel.TextXAlignment = Enum.TextXAlignment.Left
+grenadeInfoLabel.TextColor3 = Color3.fromRGB(255, 204, 78)
+grenadeInfoLabel.Text = "[G] GRENADE FRAG  x2   •   [M] ARSENAL"
+grenadeInfoLabel.Parent = ammoPanel
+
+-- Indicateur central de rechargement & cuisson grenade
 local reloadBanner = Instance.new("Frame")
 reloadBanner.Name = "ReloadIndicator"
 reloadBanner.AnchorPoint = Vector2.new(0.5, 0.5)
 reloadBanner.Position = UDim2.fromScale(0.5, 0.57)
-reloadBanner.Size = UDim2.fromOffset(190, 32)
+reloadBanner.Size = UDim2.fromOffset(210, 34)
 reloadBanner.BackgroundColor3 = Color3.fromRGB(14, 16, 20)
 reloadBanner.BackgroundTransparency = 0.25
 reloadBanner.BorderSizePixel = 0
 reloadBanner.Visible = false
+reloadBanner.ZIndex = 7
 reloadBanner.Parent = screenGui
 addCorner(reloadBanner, 6)
 
@@ -352,7 +512,7 @@ reloadTextLabel.Text = "RECHARGEMENT..."
 reloadTextLabel.Parent = reloadBanner
 
 local reloadProgressBg = Instance.new("Frame")
-reloadProgressBg.Position = UDim2.fromOffset(12, 23)
+reloadProgressBg.Position = UDim2.fromOffset(12, 24)
 reloadProgressBg.Size = UDim2.new(1, -24, 0, 4)
 reloadProgressBg.BackgroundColor3 = Color3.fromRGB(45, 50, 58)
 reloadProgressBg.BorderSizePixel = 0
@@ -366,22 +526,29 @@ reloadProgressFill.BorderSizePixel = 0
 reloadProgressFill.Parent = reloadProgressBg
 addCorner(reloadProgressFill, 2)
 
--- Mise à jour de l'UI à partir de l'état FPS
+-- Overlay blanc de grenade Flash
+local flashOverlay = Instance.new("Frame")
+flashOverlay.Name = "FlashbangOverlay"
+flashOverlay.Size = UDim2.fromScale(1, 1)
+flashOverlay.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+flashOverlay.BackgroundTransparency = 1
+flashOverlay.BorderSizePixel = 0
+flashOverlay.ZIndex = 50
+flashOverlay.Parent = screenGui
+
+local flashAlpha = 0
+
 local function formatSlots(activeSlot: number): string
-	local parts: { string } = {}
-	for slot = 1, #WeaponConfig.LoadoutOrder do
-		if slot == activeSlot then
-			table.insert(parts, string.format("[%d]", slot))
-		else
-			table.insert(parts, tostring(slot))
-		end
+	if activeSlot == 1 then
+		return "[1]  2"
 	end
-	return table.concat(parts, "  ")
+	return "1  [2]"
 end
 
 local function applySnapshotToHUD(snap: Snapshot): ()
 	local showCombatHud = (snap.MatchPhase == "InProgress" or snap.MatchPhase == "Countdown")
-	reticleRoot.Visible = (snap.MatchPhase == "InProgress")
+	reticleRoot.Visible = (snap.MatchPhase == "InProgress") and not snap.IsScopeActive and not snap.IsArsenalOpen
+	scopeOverlay.Visible = (snap.MatchPhase == "InProgress") and snap.IsScopeActive and not snap.IsArsenalOpen
 	healthPanel.Visible = showCombatHud
 	ammoPanel.Visible = showCombatHud
 	if not showCombatHud then
@@ -390,11 +557,16 @@ local function applySnapshotToHUD(snap: Snapshot): ()
 	end
 
 	local stats = WeaponConfig.Weapons[snap.WeaponId]
+	local gStats = WeaponConfig.Grenades[snap.GrenadeId]
 
 	weaponNameLabel.Text = string.upper(stats.DisplayName)
-	slotIndicatorLabel.Text = formatSlots(stats.Slot)
+	slotIndicatorLabel.Text = formatSlots(snap.EquippedSlot)
 	magAmmoLabel.Text = tostring(snap.MagAmmo)
 	reserveAmmoLabel.Text = string.format("/ %d", snap.ReserveAmmo)
+	grenadeInfoLabel.Text = string.format("[G] %s x%d  •  [M] ARSENAL", string.upper(gStats.DisplayName), snap.GrenadeCount)
+	grenadeInfoLabel.TextColor3 = if snap.GrenadeCount > 0
+		then Color3.fromRGB(255, 204, 78)
+		else Color3.fromRGB(130, 138, 150)
 
 	local lowAmmoThreshold = math.max(1, math.floor(stats.MagazineSize * 0.25))
 	if snap.MagAmmo <= lowAmmoThreshold then
@@ -403,9 +575,9 @@ local function applySnapshotToHUD(snap: Snapshot): ()
 		magAmmoLabel.TextColor3 = Color3.fromRGB(248, 250, 252)
 	end
 
-	-- Positionnement dynamique des branches du réticule selon la dispersion
+	-- Réticule hipfire : s'efface en visée pour laisser la place à l'Iron Sight 3D
 	local gapPx = math.clamp(6 + snap.CurrentSpreadDeg * 6.5, 5, 62)
-	local barTransparency = math.clamp(snap.AdsAlpha * 1.1, 0, 1)
+	local barTransparency = math.clamp(snap.AdsAlpha * 1.4, 0, 1)
 
 	barTop.Position = UDim2.new(0.5, 0, 0.5, -gapPx)
 	barBottom.Position = UDim2.new(0.5, 0, 0.5, gapPx)
@@ -417,25 +589,42 @@ local function applySnapshotToHUD(snap: Snapshot): ()
 	barLeft.BackgroundTransparency = barTransparency
 	barRight.BackgroundTransparency = barTransparency
 
-	-- En visée ADS complète, point central rouge tactique net
-	if snap.AdsAlpha > 0.7 then
-		centerDot.BackgroundColor3 = Color3.fromRGB(255, 65, 65)
-		centerDot.BackgroundTransparency = 0
+	-- Le point central artificiel disparaît en visée iron sight afin de viser avec le vrai guidon 3D
+	if snap.AdsAlpha > 0.35 then
+		centerDot.BackgroundTransparency = math.clamp((snap.AdsAlpha - 0.35) / 0.35, 0.1, 1)
 	elseif snap.IsSprinting then
 		centerDot.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 		centerDot.BackgroundTransparency = 0.45
 	else
 		centerDot.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-		centerDot.BackgroundTransparency = 0.1
+		centerDot.BackgroundTransparency = 0.12
 	end
 
-	if not showCombatHud then
+	-- Mise à jour jauge de souffle lunette sniper
+	if snap.IsScopeActive then
+		breathFill.Size = UDim2.fromScale(snap.ScopeHoldBreathAlpha, 1)
+		breathLabel.Text = if snap.IsHoldingBreath then "SOUFFLE RETENU" else "[SHIFT] RETENIR SOUFFLE"
+		breathLabel.TextColor3 = if snap.IsHoldingBreath
+			then Color3.fromRGB(110, 225, 255)
+			else Color3.fromRGB(215, 224, 236)
+	end
+
+	-- Bannière centrale : cuisson grenade ou rechargement
+	if not showCombatHud or snap.IsArsenalOpen then
 		reloadBanner.Visible = false
+	elseif snap.IsCookingGrenade then
+		reloadBanner.Visible = true
+		reloadTextLabel.Text = "PRÉPARATION GRENADE..."
+		reloadTextLabel.TextColor3 = Color3.fromRGB(255, 92, 82)
+		reloadProgressBg.Visible = true
+		reloadProgressFill.BackgroundColor3 = Color3.fromRGB(255, 92, 82)
+		reloadProgressFill.Size = UDim2.fromScale(snap.GrenadeCookAlpha, 1)
 	elseif snap.IsReloading then
 		reloadBanner.Visible = true
 		reloadTextLabel.Text = "RECHARGEMENT..."
 		reloadTextLabel.TextColor3 = Color3.fromRGB(245, 210, 95)
 		reloadProgressBg.Visible = true
+		reloadProgressFill.BackgroundColor3 = Color3.fromRGB(245, 210, 95)
 	elseif snap.MagAmmo == 0 and snap.ReserveAmmo > 0 then
 		reloadBanner.Visible = true
 		reloadTextLabel.Text = "APPUYEZ SUR [R] POUR RECHARGER"
@@ -448,7 +637,6 @@ end
 
 FPSState.Subscribe(applySnapshotToHUD)
 
--- Gestion propre de la barre de vie du personnage courant
 local healthConnections: { RBXScriptConnection } = {}
 
 local function updateHealthDisplay(health: number, maxHealth: number): ()
@@ -492,7 +680,6 @@ if localPlayer.Character ~= nil then
 	task.spawn(bindCharacterHealth, localPlayer.Character)
 end
 
--- Réception des événements serveur de hitmarker & d'élimination
 combatFeedbackRemote.OnClientEvent:Connect(function(rawPayload: unknown)
 	if typeof(rawPayload) ~= "table" then
 		return
@@ -513,7 +700,27 @@ combatFeedbackRemote.OnClientEvent:Connect(function(rawPayload: unknown)
 	end
 end)
 
--- Animation légère par frame uniquement pour le fondu du hitmarker et la barre de rechargement
+grenadeFXRemote.OnClientEvent:Connect(function(kind: unknown, position: unknown, radius: unknown)
+	if kind ~= "Flash" or typeof(position) ~= "Vector3" then
+		return
+	end
+	local cam = Workspace.CurrentCamera
+	if cam == nil then
+		return
+	end
+	local maxRad = if typeof(radius) == "number" then radius else 32
+	local delta = position - cam.CFrame.Position
+	local dist = delta.Magnitude
+	if dist > maxRad then
+		return
+	end
+
+	local facingDot = if dist > 0.1 then cam.CFrame.LookVector:Dot(delta.Unit) else 1
+	local angleFactor = if facingDot > 0.1 then 1 else 0.45
+	local distFactor = math.clamp(1 - (dist / maxRad) * 0.75, 0.2, 1)
+	flashAlpha = math.max(flashAlpha, math.clamp(distFactor * angleFactor * 1.15, 0.25, 1))
+end)
+
 RunService.RenderStepped:Connect(function(dt: number)
 	if hitmarkerAlpha > 0 then
 		hitmarkerAlpha = math.max(0, hitmarkerAlpha - dt * 5.2)
@@ -523,8 +730,15 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 
+	if flashAlpha > 0 then
+		flashAlpha = math.max(0, flashAlpha - dt * 0.34)
+		flashOverlay.BackgroundTransparency = 1 - math.clamp(flashAlpha, 0, 1)
+	else
+		flashOverlay.BackgroundTransparency = 1
+	end
+
 	local snap = FPSState.Get()
-	if snap.IsReloading and snap.ReloadDuration > 0 then
+	if snap.IsReloading and snap.ReloadDuration > 0 and not snap.IsCookingGrenade then
 		local remaining = math.max(0, snap.ReloadEndTime - os.clock())
 		local progress = math.clamp(1 - (remaining / snap.ReloadDuration), 0, 1)
 		reloadProgressFill.Size = UDim2.fromScale(progress, 1)

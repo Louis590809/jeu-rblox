@@ -28,7 +28,7 @@ Quand on veut que l'agent IA implémente des idées, il suffit de lui dire :
 
 ## Interface (HUD), Effets visuels & Sons
 <!-- Exemples : sons de tir/rechargement/hitmarker, killcam, minimap, menu de sélection de classe, animations -->
-- [ ] *(Écris ton idée ici)*
+- [ ] Refaire le modele des armes et créer des catégories, pompe, pistolet mitrailleur, pistolets, grenades, intégrations de skins 
 
 ## Bugs à corriger
 <!-- Note ici ce qui ne marche pas bien pendant vos tests dans Roblox Studio -->

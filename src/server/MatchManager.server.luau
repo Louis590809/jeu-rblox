@@ -9,6 +9,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 local ArenaBuilder = require(script.Parent.ArenaBuilder)
 local BotManager = require(script.Parent.BotManager)
+local GrenadeServer = require(script.Parent.GrenadeServer)
 local MatchRegistry = require(script.Parent.MatchRegistry)
 local SpawnManager = require(script.Parent.SpawnManager)
 
@@ -66,6 +67,7 @@ local opForTeamObj = ensureTeamInstance("OpFor", BrickColor.new("Bright red"))
 local arenaData = ArenaBuilder.EnsureArena()
 SpawnManager.Init(arenaData.SpawnsFolder, BotManager.GetAliveModels)
 BotManager.Init(arenaData.PatrolPoints, bulletFXRemote)
+GrenadeServer.RegisterFlashHandler(BotManager.ApplyFlashbang)
 
 local matchToken = 0
 local playerConnections: { [Player]: { RBXScriptConnection } } = {}
@@ -238,6 +240,7 @@ local function endMatch(winnerText: string, winnerTeam: TeamId): ()
 		end
 
 		BotManager.ClearAllBots()
+		GrenadeServer.ClearAll()
 		for _, player in Players:GetPlayers() do
 			if player.Character ~= nil then
 				player.Character:Destroy()
@@ -296,14 +299,19 @@ local function finalizeTimeoutWinner(): ()
 	end
 end
 
+local BotWeaponPool: { WeaponId } = {
+	"M4A1",
+	"MP5",
+	"AK47",
+	"VECTOR",
+	"SCARL",
+	"SPAS12",
+	"INTERVENTION",
+	"KAR98K",
+}
+
 local function pickBotWeapon(index: number): WeaponId
-	local mod = index % 5
-	if mod == 0 then
-		return "INTERVENTION"
-	elseif mod == 1 or mod == 3 then
-		return "M4A1"
-	end
-	return "MP5"
+	return BotWeaponPool[((index - 1) % #BotWeaponPool) + 1]
 end
 
 local function startMatch(mode: GameMode, totalCombatants: number, difficulty: BotDifficulty): ()

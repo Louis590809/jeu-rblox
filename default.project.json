@@ -1,5 +1,5 @@
 {
-  "name": "cod-fps-rojo",
+  "name": "floko-war",
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
@@ -37,6 +37,15 @@
           "$className": "RemoteEvent"
         },
         "StartMatchRequest": {
+          "$className": "RemoteEvent"
+        },
+        "SelectLoadout": {
+          "$className": "RemoteEvent"
+        },
+        "ThrowGrenade": {
+          "$className": "RemoteEvent"
+        },
+        "GrenadeFX": {
           "$className": "RemoteEvent"
         }
       }

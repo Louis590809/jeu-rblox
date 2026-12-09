@@ -1,18 +1,18 @@
-# jeu rblox
+# Floko War
 
-Projet de jeu Roblox configuré avec **Rojo** et **Rokit**, prêt pour le développement local et la collaboration sur GitHub.
+Jeu FPS Roblox style Call of Duty développé avec **Rojo** et **Rokit**, incluant les modes **Match à Mort par Équipe (MME)** et **Mêlée Générale (FFA)** contre des bots IA en tenue Nike Tech, un **Arsenal** multi-catégories, des grenades, des modèles d'armes avec *iron sight* jouable et une lunette sniper Mil-Dot.
 
 ## Structure du projet
 
-- `src/server/` → synchronisé dans `ServerScriptService.Server` (scripts serveur)
-- `src/client/` → synchronisé dans `StarterPlayer.StarterPlayerScripts.Client` (scripts client)
-- `src/shared/` → synchronisé dans `ReplicatedStorage.Shared` (modules partagés)
-- `default.project.json` → configuration de synchronisation Rojo (laisse `Workspace` et `Lighting` libres pour vos décors 3D dans Studio)
-- `rokit.toml` → fige la version de Rojo (`7.7.1`) pour toute l'équipe
+- `src/server/` → synchronisé dans `ServerScriptService.Server`
+- `src/client/` → synchronisé dans `StarterPlayer.StarterPlayerScripts.Client`
+- `src/shared/` → synchronisé dans `ReplicatedStorage.Shared`
+- `default.project.json` → configuration de synchronisation Rojo (`floko-war`)
+- `rokit.toml` → fige la version de Rojo (`7.7.1`)
 
 ## Démarrer en local
 
-1. Installer les outils du projet (pour un nouveau collaborateur) :
+1. Installer les outils du projet (première fois) :
    ```powershell
    rokit install
    rojo plugin install
@@ -21,10 +21,15 @@ Projet de jeu Roblox configuré avec **Rojo** et **Rokit**, prêt pour le dével
    ```powershell
    rojo serve
    ```
-3. Ouvrir **Roblox Studio**, ouvrir votre place (ou un Baseplate), aller dans **Plugins → Rojo → Connect**.
+3. Ouvrir **Roblox Studio**, ouvrir votre place, aller dans **Plugins → Rojo → Connect**, puis appuyer sur **Play (F5)**.
 
-## Collaboration (Git + Team Create)
+## Commandes
 
-- **Code** : travailler sur des branches Git et fusionner via Pull Requests sur GitHub.
-- **Décors 3D / Maps** : éditer directement dans Roblox Studio (Team Create).
-- Ne pas connecter deux sessions Rojo en même temps sur la même place Team Create.
+- `Z Q S D` / `W A S D` : se déplacer (`Shift` pour sprinter ou stabiliser la lunette sniper)
+- `C` / `Ctrl` : glissade (*Slide*) ; rappuyer sur `C` / `Ctrl`, `Espace` ou `Clic droit` pour effectuer un *Slide Cancel*
+- `Clic gauche` / `Clic droit` : tirer / viser (*Iron Sight* ou *Lunette*)
+- `R` : recharger
+- `1` / `2` (ou molette) : arme principale / arme secondaire
+- `G` : lancer une grenade (maintenir pour cuire la grenade)
+- `M` : ouvrir l'Arsenal en partie (changement de classe au prochain respawn)
+- `Tab` : tableau des scores

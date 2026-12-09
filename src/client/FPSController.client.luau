@@ -3,11 +3,13 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
+local WeaponModelBuilder = require(ReplicatedStorage.Shared.WeaponModelBuilder)
 local AudioManager = require(script.Parent.AudioManager)
 local FPSState = require(script.Parent.FPSState)
 
@@ -15,8 +17,9 @@ type WeaponId = WeaponConfig.WeaponId
 type WeaponStats = WeaponConfig.WeaponStats
 type AmmoSyncPayload = WeaponConfig.AmmoSyncPayload
 type MatchStatePayload = GameConfig.MatchStatePayload
+type BuiltWeaponModel = WeaponModelBuilder.BuiltWeaponModel
 
-local RENDER_STEP_NAME = "CoD_FPSController_Render"
+local RENDER_STEP_NAME = "FlokoWar_FPSController_Render"
 local SPRINT_FOV_BONUS = 5.0
 
 local localPlayer = Players.LocalPlayer
@@ -29,6 +32,8 @@ local switchWeaponRemote = remotesFolder:WaitForChild("SwitchWeapon") :: RemoteE
 local ammoUpdateRemote = remotesFolder:WaitForChild("AmmoUpdate") :: RemoteEvent
 local bulletFXRemote = remotesFolder:WaitForChild("BulletFX") :: RemoteEvent
 local matchStateRemote = remotesFolder:WaitForChild("MatchStateUpdate") :: RemoteEvent
+local throwGrenadeRemote = remotesFolder:WaitForChild("ThrowGrenade") :: RemoteEvent
+local grenadeFXRemote = remotesFolder:WaitForChild("GrenadeFX") :: RemoteEvent
 
 local clientFxFolder: Folder = (function(): Folder
 	local existing = Workspace:FindFirstChild("FPS_ClientFX")
@@ -50,10 +55,20 @@ local lastFireClock = 0
 local equipReadyClock = 0
 local equipAnimAlpha = 0
 
+-- Grenade cooking
+local isCookingGrenade = false
+local grenadeCookStart = 0
+
 -- État du recul caméra (en radians)
 local pendingRecoilPitch = 0
 local pendingRecoilYaw = 0
 local accumulatedRecoilPitch = 0
+local screenShakeMag = 0
+
+-- Balancement lunette sniper
+local scopeSwayTime = 0
+local prevSwayPitch = 0
+local prevSwayYaw = 0
 
 -- État du slide & slide cancel
 local isSliding = false
@@ -67,17 +82,13 @@ local currentCameraYOffset = 0
 local defaultJumpPower: number? = nil
 local defaultJumpHeight: number? = nil
 
--- Viewmodel procédural 1re personne
-type ViewmodelRig = {
-	Root: Part,
-	Barrel: Part,
-	Optic: Part,
-}
-local viewmodel: ViewmodelRig? = nil
+-- Viewmodel 3D détaillé
+local viewmodel: BuiltWeaponModel? = nil
+local viewmodelWeaponId: WeaponId? = nil
 local recoilKickZ = 0
+local boltKickZ = 0
 local walkBobTime = 0
 
--- Connexions liées au personnage courant
 local characterConnections: { RBXScriptConnection } = {}
 
 local function getCurrentWeapon(): WeaponStats
@@ -86,7 +97,8 @@ local function getCurrentWeapon(): WeaponStats
 end
 
 local function isGameplayActive(): boolean
-	return FPSState.Get().MatchPhase == "InProgress"
+	local snap = FPSState.Get()
+	return snap.MatchPhase == "InProgress" and not snap.IsArsenalOpen
 end
 
 local function getAliveCharacterAndHumanoid(): (Model?, Humanoid?, BasePart?)
@@ -104,53 +116,53 @@ end
 
 local function destroyViewmodel(): ()
 	if viewmodel ~= nil then
-		viewmodel.Root:Destroy()
-		viewmodel.Barrel:Destroy()
-		viewmodel.Optic:Destroy()
+		viewmodel.Container:Destroy()
 		viewmodel = nil
+		viewmodelWeaponId = nil
 	end
 end
 
-local function applyViewmodelAppearance(stats: WeaponStats): ()
-	if viewmodel == nil then
-		return
-	end
-	viewmodel.Root.Color = stats.ViewmodelColor
-	viewmodel.Root.Size = stats.ViewmodelSize
-	viewmodel.Barrel.Size = Vector3.new(0.11, 0.11, stats.ViewmodelSize.Z * 0.55)
-	viewmodel.Optic.Size = if stats.Id == "INTERVENTION"
-		then Vector3.new(0.18, 0.2, 0.95)
-		else Vector3.new(0.16, 0.16, 0.36)
-end
-
-local function ensureViewmodel(): ViewmodelRig
-	if viewmodel ~= nil then
+local function ensureViewmodel(): BuiltWeaponModel
+	local stats = getCurrentWeapon()
+	if viewmodel ~= nil and viewmodelWeaponId == stats.Id then
 		return viewmodel
 	end
 
-	local function makePart(name: string, color: Color3, material: Enum.Material): Part
-		local part = Instance.new("Part")
-		part.Name = name
-		part.Anchored = true
-		part.CanCollide = false
-		part.CanQuery = false
-		part.CanTouch = false
-		part.CastShadow = false
-		part.Material = material
-		part.Color = color
-		part.Parent = clientFxFolder
-		return part
-	end
+	destroyViewmodel()
+	local built = WeaponModelBuilder.Build(stats, true)
+	built.Container.Parent = clientFxFolder
+	viewmodel = built
+	viewmodelWeaponId = stats.Id
+	return built
+end
 
-	local stats = getCurrentWeapon()
-	local rig: ViewmodelRig = {
-		Root = makePart("VM_Body", stats.ViewmodelColor, Enum.Material.Metal),
-		Barrel = makePart("VM_Barrel", Color3.fromRGB(28, 30, 34), Enum.Material.Metal),
-		Optic = makePart("VM_Optic", Color3.fromRGB(22, 24, 28), Enum.Material.SmoothPlastic),
-	}
-	viewmodel = rig
-	applyViewmodelAppearance(stats)
-	return rig
+local function spawnMuzzleFlash(muzzleCF: CFrame): ()
+	local flash = Instance.new("Part")
+	flash.Name = "MuzzleFlash"
+	flash.Shape = Enum.PartType.Ball
+	flash.Size = Vector3.new(0.28, 0.28, 0.38)
+	flash.Material = Enum.Material.Neon
+	flash.Color = Color3.fromRGB(255, 210, 110)
+	flash.Transparency = 0.2
+	flash.Anchored = true
+	flash.CanCollide = false
+	flash.CanQuery = false
+	flash.CanTouch = false
+	flash.CastShadow = false
+	flash.CFrame = muzzleCF * CFrame.Angles(0, 0, rng:NextNumber(0, math.pi))
+	flash.Parent = clientFxFolder
+
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 195, 100)
+	light.Range = 9
+	light.Brightness = 2
+	light.Parent = flash
+
+	task.delay(0.035, function()
+		if flash.Parent ~= nil then
+			flash:Destroy()
+		end
+	end)
 end
 
 local function spawnBulletTracer(startPos: Vector3, endPos: Vector3, hitNormal: Vector3?, hitFlesh: boolean): ()
@@ -173,7 +185,7 @@ local function spawnBulletTracer(startPos: Vector3, endPos: Vector3, hitNormal: 
 	beamPart.Material = Enum.Material.Neon
 	beamPart.Color = Color3.fromRGB(255, 224, 150)
 	beamPart.Transparency = 0.25
-	beamPart.Size = Vector3.new(0.055, 0.055, visualLength)
+	beamPart.Size = Vector3.new(0.05, 0.05, visualLength)
 	beamPart.CFrame = CFrame.lookAt(midPoint, endPos)
 	beamPart.Parent = clientFxFolder
 
@@ -208,6 +220,57 @@ local function spawnBulletTracer(startPos: Vector3, endPos: Vector3, hitNormal: 
 			end
 		end)
 	end
+end
+
+local function spawnExplosionFX(position: Vector3, radius: number): ()
+	local core = Instance.new("Part")
+	core.Name = "ExplosionFireball"
+	core.Shape = Enum.PartType.Ball
+	core.Size = Vector3.new(2, 2, 2)
+	core.Material = Enum.Material.Neon
+	core.Color = Color3.fromRGB(255, 145, 45)
+	core.Transparency = 0.1
+	core.Anchored = true
+	core.CanCollide = false
+	core.CanQuery = false
+	core.CanTouch = false
+	core.CFrame = CFrame.new(position)
+	core.Parent = clientFxFolder
+
+	local ring = Instance.new("Part")
+	ring.Name = "ExplosionWave"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.35, 3, 3)
+	ring.Material = Enum.Material.Neon
+	ring.Color = Color3.fromRGB(255, 220, 150)
+	ring.Transparency = 0.25
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CanTouch = false
+	ring.CFrame = CFrame.new(position) * CFrame.Angles(0, 0, math.rad(90))
+	ring.Parent = clientFxFolder
+
+	local t1 = TweenService:Create(
+		core,
+		TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = Vector3.new(radius * 0.75, radius * 0.75, radius * 0.75), Transparency = 1 }
+	)
+	local t2 = TweenService:Create(
+		ring,
+		TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = Vector3.new(0.2, radius * 1.4, radius * 1.4), Transparency = 1 }
+	)
+	t1:Play()
+	t2:Play()
+	t1.Completed:Once(function()
+		if core.Parent ~= nil then
+			core:Destroy()
+		end
+		if ring.Parent ~= nil then
+			ring:Destroy()
+		end
+	end)
 end
 
 local function stopSlide(): ()
@@ -251,7 +314,6 @@ local function cancelSlide(triggerJump: boolean): ()
 	end
 
 	if rootPart ~= nil and not triggerJump then
-		-- Laisse une transition fluide vers la vitesse normale sans glissade résiduelle
 		local vel = rootPart.AssemblyLinearVelocity
 		local stats = getCurrentWeapon()
 		local targetPlanarSpeed = if isSprintHeld then stats.SprintSpeed else stats.WalkSpeed
@@ -355,19 +417,25 @@ local function requestReload(): ()
 	reloadRemote:FireServer()
 end
 
-local function switchWeaponSlot(slot: number): ()
-	local phase = FPSState.Get().MatchPhase
-	if phase ~= "InProgress" and phase ~= "Countdown" then
+local function switchWeaponSlot(slotIndex: number): ()
+	local snap = FPSState.Get()
+	if snap.IsArsenalOpen then
+		return
+	end
+	if snap.MatchPhase ~= "InProgress" and snap.MatchPhase ~= "Countdown" then
+		return
+	end
+	if slotIndex ~= 1 and slotIndex ~= 2 then
 		return
 	end
 
-	local targetStats = WeaponConfig.GetBySlot(slot)
+	local targetId = if slotIndex == 1 then snap.PrimaryId else snap.SecondaryId
+	local targetStats = WeaponConfig.GetById(targetId)
 	if targetStats == nil then
 		return
 	end
 
-	local snap = FPSState.Get()
-	if snap.WeaponId == targetStats.Id and not snap.IsReloading then
+	if snap.EquippedSlot == slotIndex and not snap.IsReloading then
 		return
 	end
 
@@ -376,14 +444,64 @@ local function switchWeaponSlot(slot: number): ()
 	equipReadyClock = os.clock() + targetStats.EquipTime
 	equipAnimAlpha = 1.0
 
+	snap.EquippedSlot = slotIndex
 	snap.WeaponId = targetStats.Id
 	snap.IsReloading = false
+	snap.IsScopeActive = false
 	snap.CurrentSpreadDeg = targetStats.Spread.BaseDeg
-	applyViewmodelAppearance(targetStats)
+	ensureViewmodel()
 	FPSState.Notify()
 
 	AudioManager.Play2D("Equip")
-	switchWeaponRemote:FireServer(targetStats.Id)
+	switchWeaponRemote:FireServer(slotIndex)
+end
+
+local function releaseGrenade(): ()
+	if not isCookingGrenade then
+		return
+	end
+	isCookingGrenade = false
+
+	local snap = FPSState.Get()
+	snap.IsCookingGrenade = false
+	snap.GrenadeCookAlpha = 0
+	FPSState.Notify()
+
+	if not isGameplayActive() or snap.GrenadeCount <= 0 then
+		return
+	end
+
+	local character, humanoid, _ = getAliveCharacterAndHumanoid()
+	local camera = Workspace.CurrentCamera
+	if character == nil or humanoid == nil or camera == nil then
+		return
+	end
+
+	local cooked = math.max(0, os.clock() - grenadeCookStart)
+	snap.GrenadeCount = math.max(0, snap.GrenadeCount - 1)
+	FPSState.Notify()
+
+	AudioManager.Play2D("GrenadeThrow")
+	throwGrenadeRemote:FireServer(camera.CFrame.Position, camera.CFrame.LookVector, cooked)
+end
+
+local function startCookGrenade(): ()
+	if not isGameplayActive() or isCookingGrenade then
+		return
+	end
+	local snap = FPSState.Get()
+	if snap.GrenadeCount <= 0 then
+		return
+	end
+	if getAliveCharacterAndHumanoid() == nil then
+		return
+	end
+
+	isCookingGrenade = true
+	grenadeCookStart = os.clock()
+	snap.IsCookingGrenade = true
+	snap.GrenadeCookAlpha = 0
+	FPSState.Notify()
 end
 
 local function computeSpreadDirection(lookCFrame: CFrame, spreadDeg: number): Vector3
@@ -440,39 +558,47 @@ local function tryFireOnce(): ()
 	lastFireClock = now
 	snap.MagAmmo = math.max(0, snap.MagAmmo - 1)
 
-	-- Calcul de la dispersion et du tir
 	local origin = camera.CFrame.Position
 	local shotDirection = computeSpreadDirection(camera.CFrame, snap.CurrentSpreadDeg)
 
-	-- Raycast visuel local immédiat pour le traceur du tireur
 	local localParams = RaycastParams.new()
 	localParams.FilterType = Enum.RaycastFilterType.Exclude
 	localParams.IgnoreWater = true
 	localParams.FilterDescendantsInstances = { character, clientFxFolder }
 
-	local localHit = Workspace:Raycast(origin, shotDirection * stats.Range, localParams)
-	local tracerStart = if viewmodel ~= nil
-		then (viewmodel.Barrel.CFrame * CFrame.new(0, 0, -viewmodel.Barrel.Size.Z * 0.5)).Position
-		else (origin + camera.CFrame.RightVector * 0.35 - camera.CFrame.UpVector * 0.25)
-	local tracerEnd = if localHit ~= nil then localHit.Position else (origin + shotDirection * stats.Range)
-	local hitFlesh = if localHit ~= nil and localHit.Instance.Parent ~= nil
-		then localHit.Instance.Parent:FindFirstChildOfClass("Humanoid") ~= nil
-		else false
+	local tracerStart = if viewmodel ~= nil and not snap.IsScopeActive
+		then viewmodel.Muzzle.Position
+		else (origin + camera.CFrame.RightVector * 0.25 - camera.CFrame.UpVector * 0.2)
 
-	spawnBulletTracer(tracerStart, tracerEnd, if localHit ~= nil then localHit.Normal else nil, hitFlesh)
+	local visualPellets = math.max(1, stats.Pellets)
+	for p = 1, visualPellets do
+		local dir = if p == 1
+			then shotDirection
+			else computeSpreadDirection(CFrame.lookAt(Vector3.zero, shotDirection), 3.2)
+		local localHit = Workspace:Raycast(origin, dir * stats.Range, localParams)
+		local tracerEnd = if localHit ~= nil then localHit.Position else (origin + dir * stats.Range)
+		local hitFlesh = if localHit ~= nil and localHit.Instance.Parent ~= nil
+			then localHit.Instance.Parent:FindFirstChildOfClass("Humanoid") ~= nil
+			else false
+		spawnBulletTracer(tracerStart, tracerEnd, if localHit ~= nil then localHit.Normal else nil, hitFlesh)
+	end
+
+	if viewmodel ~= nil and not snap.IsScopeActive then
+		spawnMuzzleFlash(viewmodel.Muzzle.CFrame)
+	end
+
 	AudioManager.PlayWeaponFireLocal(stats.Id)
 	shootRemote:FireServer(origin, shotDirection)
 
-	-- Bloom de dispersion
 	snap.CurrentSpreadDeg = math.min(stats.Spread.MaxDeg, snap.CurrentSpreadDeg + stats.Spread.PerShotDeg)
 
-	-- Recul caméra (vertical + horizontal)
 	local adsFactor = 1 - (1 - stats.Recoil.AdsMultiplier) * snap.AdsAlpha
 	local kickPitchDeg = rng:NextNumber(stats.Recoil.VerticalMin, stats.Recoil.VerticalMax) * adsFactor
 	local kickYawDeg = rng:NextNumber(-stats.Recoil.HorizontalMax, stats.Recoil.HorizontalMax) * adsFactor
 	pendingRecoilPitch += math.rad(kickPitchDeg)
 	pendingRecoilYaw += math.rad(kickYawDeg)
-	recoilKickZ = math.min(0.32, recoilKickZ + 0.11 * adsFactor)
+	recoilKickZ = math.min(0.24, recoilKickZ + 0.08 * adsFactor)
+	boltKickZ = 0.14
 
 	FPSState.Notify()
 
@@ -491,19 +617,31 @@ local function updateFrame(dt: number): ()
 		stopSlide()
 		isFireHeld = false
 		isAdsHeld = false
+		isCookingGrenade = false
+		snap.IsScopeActive = false
 		UserInputService.MouseDeltaSensitivity = 1
 		return
 	end
 
 	if camera == nil or humanoid == nil or rootPart == nil then
 		destroyViewmodel()
+		snap.IsScopeActive = false
 		return
 	end
 
 	local stats = getCurrentWeapon()
 	local now = os.clock()
 
-	-- Pendant le compte à rebours, le joueur reste figé sur place en 1re personne
+	-- Cuisson grenade en cours
+	if isCookingGrenade then
+		local gStats = WeaponConfig.Grenades[snap.GrenadeId]
+		local elapsed = now - grenadeCookStart
+		snap.GrenadeCookAlpha = math.clamp(elapsed / gStats.FuseTime, 0, 1)
+		if elapsed >= gStats.FuseTime - 0.1 then
+			releaseGrenade()
+		end
+	end
+
 	if snap.MatchPhase == "Countdown" then
 		stopSlide()
 		isFireHeld = false
@@ -517,6 +655,7 @@ local function updateFrame(dt: number): ()
 		humanoid.JumpHeight = 0
 		snap.IsSprinting = false
 		snap.AdsAlpha = 0
+		snap.IsScopeActive = false
 		camera.FieldOfView = stats.BaseFOV
 	else
 		if defaultJumpPower ~= nil then
@@ -528,7 +667,6 @@ local function updateFrame(dt: number): ()
 			defaultJumpHeight = nil
 		end
 
-		-- Mise à jour du slide actif
 		if isSliding then
 			local remaining = slideEndTime - now
 			if remaining <= 0 or humanoid.FloorMaterial == Enum.Material.Air then
@@ -543,9 +681,8 @@ local function updateFrame(dt: number): ()
 			end
 		end
 
-		-- Détermination du sprint et de la vitesse de déplacement
-		local isMoving = humanoid.MoveDirection.Magnitude > 0.1
-		local wantsAds = isAdsHeld and not snap.IsReloading and not isSliding
+		local isMoving = humanoid.MoveDirection.Magnitude > 0.1 and not snap.IsArsenalOpen
+		local wantsAds = isAdsHeld and not snap.IsReloading and not isSliding and not snap.IsArsenalOpen
 		local canSprint = isSprintHeld
 			and isMoving
 			and not wantsAds
@@ -553,11 +690,11 @@ local function updateFrame(dt: number): ()
 			and not snap.IsReloading
 			and not isSliding
 
-		if snap.IsSprinting ~= canSprint then
-			snap.IsSprinting = canSprint
-		end
+		snap.IsSprinting = canSprint
 
-		if not isSliding then
+		if snap.IsArsenalOpen then
+			humanoid.WalkSpeed = 0
+		elseif not isSliding then
 			if wantsAds then
 				humanoid.WalkSpeed = stats.AdsMoveSpeed
 			elseif canSprint then
@@ -567,32 +704,43 @@ local function updateFrame(dt: number): ()
 			end
 		end
 
-		-- Interpolation de l'offset caméra vertical (accroupissement du slide)
 		local targetCamY = if isSliding then WeaponConfig.Movement.SlideCameraDrop else 0
 		local interpSpeed = if isSliding then 16 else 24
 		currentCameraYOffset += (targetCamY - currentCameraYOffset) * math.min(1, dt * interpSpeed)
 		humanoid.CameraOffset = Vector3.new(0, currentCameraYOffset, 0)
 
-		-- Interpolation ADS (FOV + sensibilité souris)
+		-- Interpolation ADS
 		local targetAds = if wantsAds then 1 else 0
 		snap.AdsAlpha += (targetAds - snap.AdsAlpha) * math.min(1, dt * stats.AdsSpeed)
 		if math.abs(targetAds - snap.AdsAlpha) < 0.002 then
 			snap.AdsAlpha = targetAds
 		end
 
+		local scopeActive = stats.HasScope and (snap.AdsAlpha >= 0.78)
+		snap.IsScopeActive = scopeActive
+
+		-- Gestion du souffle (Shift) dans la lunette sniper
+		if scopeActive and isSprintHeld and snap.ScopeHoldBreathAlpha > 0.02 then
+			snap.IsHoldingBreath = true
+			snap.ScopeHoldBreathAlpha = math.max(0, snap.ScopeHoldBreathAlpha - dt / 3.5)
+		else
+			snap.IsHoldingBreath = false
+			snap.ScopeHoldBreathAlpha = math.min(1, snap.ScopeHoldBreathAlpha + dt / 4.5)
+		end
+
 		local hipFov = stats.BaseFOV + (if canSprint then SPRINT_FOV_BONUS else 0)
-		local desiredFov = hipFov + (stats.AdsFOV - hipFov) * snap.AdsAlpha
+		local targetAdsFov = if stats.HasScope then stats.ScopeZoomFOV else stats.AdsFOV
+		local desiredFov = hipFov + (targetAdsFov - hipFov) * snap.AdsAlpha
 		camera.FieldOfView += (desiredFov - camera.FieldOfView) * math.min(1, dt * 16)
 
 		local sensMult = 1 + (stats.AdsSensitivityMultiplier - 1) * snap.AdsAlpha
-		UserInputService.MouseDeltaSensitivity = sensMult
+		UserInputService.MouseDeltaSensitivity = if snap.IsArsenalOpen then 1 else sensMult
 
-		-- Tir automatique maintenu
 		if isFireHeld and stats.FireMode == "Auto" then
 			tryFireOnce()
 		end
 
-		-- Décroissance dynamique de la dispersion (réticule)
+		-- Dispersion dynamique
 		local planarSpeed = Vector3.new(rootPart.AssemblyLinearVelocity.X, 0, rootPart.AssemblyLinearVelocity.Z).Magnitude
 		local moveFactor = math.clamp(planarSpeed / math.max(1, stats.SprintSpeed), 0, 1)
 		local restingHipSpread = stats.Spread.BaseDeg + (stats.Spread.MovePenaltyDeg * moveFactor)
@@ -604,7 +752,7 @@ local function updateFrame(dt: number): ()
 			snap.CurrentSpreadDeg += (targetRestSpread - snap.CurrentSpreadDeg) * math.min(1, dt * 15)
 		end
 
-		-- Application fluide du recul caméra et récupération
+		-- Recul caméra + récupération
 		if pendingRecoilPitch > 0.0001 or math.abs(pendingRecoilYaw) > 0.0001 then
 			local applyStep = math.min(1, dt * 28)
 			local dPitch = pendingRecoilPitch * applyStep
@@ -618,12 +766,39 @@ local function updateFrame(dt: number): ()
 			accumulatedRecoilPitch -= recover
 			camera.CFrame = camera.CFrame * CFrame.Angles(-recover, 0, 0)
 		end
+
+		-- Balancement naturel de la lunette sniper (respiration)
+		if scopeActive then
+			scopeSwayTime += dt * (if isMoving then 3.2 else 1.55)
+			local swayAmp = if snap.IsHoldingBreath then 0.0004 else (if isMoving then 0.006 else 0.0032)
+			local targetSwayPitch = math.sin(scopeSwayTime * 1.1) * swayAmp
+			local targetSwayYaw = math.cos(scopeSwayTime * 0.75) * swayAmp * 0.8
+			local dP = targetSwayPitch - prevSwayPitch
+			local dY = targetSwayYaw - prevSwayYaw
+			prevSwayPitch = targetSwayPitch
+			prevSwayYaw = targetSwayYaw
+			camera.CFrame = camera.CFrame * CFrame.Angles(dP, dY, 0)
+		else
+			prevSwayPitch = 0
+			prevSwayYaw = 0
+		end
+
+		-- Tremblement d'explosion proche
+		if screenShakeMag > 0.001 then
+			local rx = rng:NextNumber(-screenShakeMag, screenShakeMag)
+			local ry = rng:NextNumber(-screenShakeMag, screenShakeMag)
+			camera.CFrame = camera.CFrame * CFrame.Angles(rx, ry, 0)
+			screenShakeMag = math.max(0, screenShakeMag - dt * 0.18)
+		end
 	end
 
-	-- Animation du viewmodel première personne
+	-- Animation du viewmodel détaillé & alignement exact de l'Iron Sight
 	local rig = ensureViewmodel()
-	recoilKickZ = math.max(0, recoilKickZ - dt * 1.8)
-	equipAnimAlpha = math.max(0, equipAnimAlpha - dt * 3.5)
+	WeaponModelBuilder.SetVisible(rig, not snap.IsScopeActive)
+
+	recoilKickZ = math.max(0, recoilKickZ - dt * 1.6)
+	boltKickZ = math.max(0, boltKickZ - dt * 2.4)
+	equipAnimAlpha = math.max(0, equipAnimAlpha - dt * 3.8)
 
 	local isMovingNow = humanoid.MoveDirection.Magnitude > 0.1 and snap.MatchPhase == "InProgress"
 	if isMovingNow and humanoid.FloorMaterial ~= Enum.Material.Air and not isSliding then
@@ -632,27 +807,37 @@ local function updateFrame(dt: number): ()
 		walkBobTime = 0
 	end
 
-	local bobScale = (1 - snap.AdsAlpha * 0.88)
-	local bobX = math.cos(walkBobTime) * 0.035 * bobScale
-	local bobY = math.abs(math.sin(walkBobTime)) * -0.03 * bobScale
+	local bobScale = 1 - snap.AdsAlpha * 0.96
+	local bobX = math.cos(walkBobTime) * 0.032 * bobScale
+	local bobY = math.abs(math.sin(walkBobTime)) * -0.026 * bobScale
 
-	local hipOffset = CFrame.new(0.55 + bobX, -0.46 + bobY, -1.25 + recoilKickZ)
-	local adsOffset = CFrame.new(0, -0.285, -1.02 + recoilKickZ * 0.65)
+	local hipOffset = CFrame.new(0.46 + bobX, -0.44 + bobY, -1.12 + recoilKickZ)
+	-- Alignement exact du point (SightAlignOffset) au centre (0, 0, -SightEyeDistance) de la caméra
+	local sight = stats.SightAlignOffset
+	local adsOffset = CFrame.new(
+		-sight.X,
+		-sight.Y,
+		-sight.Z - stats.SightEyeDistance + recoilKickZ * 0.42
+	)
 	local baseOffset = hipOffset:Lerp(adsOffset, snap.AdsAlpha)
 
 	local extraTilt = CFrame.identity
-	if snap.IsReloading then
-		extraTilt = CFrame.new(0, -0.32, 0.1) * CFrame.Angles(math.rad(-26), 0, math.rad(14))
+	local reloadAlpha = 0
+	if snap.IsReloading and snap.ReloadDuration > 0 then
+		local remaining = math.max(0, snap.ReloadEndTime - os.clock())
+		reloadAlpha = math.clamp(1 - (remaining / snap.ReloadDuration), 0, 1)
+		local tiltAmt = math.sin(reloadAlpha * math.pi)
+		extraTilt = CFrame.new(0, -0.18 * tiltAmt, 0.08 * tiltAmt) * CFrame.Angles(math.rad(-14 * tiltAmt), math.rad(12 * tiltAmt), math.rad(16 * tiltAmt))
 	elseif equipAnimAlpha > 0 then
-		extraTilt = CFrame.new(0, -0.4 * equipAnimAlpha, 0) * CFrame.Angles(math.rad(-22 * equipAnimAlpha), 0, 0)
+		extraTilt = CFrame.new(0, -0.35 * equipAnimAlpha, 0) * CFrame.Angles(math.rad(-20 * equipAnimAlpha), 0, 0)
 	elseif snap.IsSprinting then
-		extraTilt = CFrame.new(-0.12, -0.08, 0.05) * CFrame.Angles(math.rad(-14), math.rad(24), math.rad(-10))
+		local sprintTiltWeight = 1 - snap.AdsAlpha
+		extraTilt = CFrame.new(-0.10 * sprintTiltWeight, -0.08 * sprintTiltWeight, 0.04 * sprintTiltWeight)
+			* CFrame.Angles(math.rad(-14 * sprintTiltWeight), math.rad(22 * sprintTiltWeight), math.rad(-10 * sprintTiltWeight))
 	end
 
 	local weaponCFrame = camera.CFrame * baseOffset * extraTilt
-	rig.Root.CFrame = weaponCFrame
-	rig.Barrel.CFrame = weaponCFrame * CFrame.new(0, 0.05, -(stats.ViewmodelSize.Z * 0.5 + rig.Barrel.Size.Z * 0.45))
-	rig.Optic.CFrame = weaponCFrame * CFrame.new(0, stats.ViewmodelSize.Y * 0.5 + rig.Optic.Size.Y * 0.45, -0.1)
+	WeaponModelBuilder.ApplyTransform(rig, weaponCFrame, boltKickZ, reloadAlpha)
 
 	FPSState.Notify()
 end
@@ -660,6 +845,7 @@ end
 local function cleanupCharacterState(): ()
 	isFireHeld = false
 	isAdsHeld = false
+	isCookingGrenade = false
 	stopSlide()
 	destroyViewmodel()
 	UserInputService.MouseDeltaSensitivity = 1
@@ -671,8 +857,9 @@ local function cleanupCharacterState(): ()
 end
 
 local function applyCameraLockForPhase(): ()
-	local phase = FPSState.Get().MatchPhase
-	if phase == "Countdown" or phase == "InProgress" then
+	local snap = FPSState.Get()
+	local phase = snap.MatchPhase
+	if (phase == "Countdown" or phase == "InProgress") and not snap.IsArsenalOpen then
 		local character = localPlayer.Character
 		if character ~= nil then
 			localPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
@@ -715,7 +902,7 @@ local function bindCharacter(character: Model): ()
 	end
 end
 
--- Synchronisation phase de match
+-- Synchronisation phase & arsenal
 matchStateRemote.OnClientEvent:Connect(function(rawPayload: unknown)
 	if typeof(rawPayload) ~= "table" then
 		return
@@ -724,12 +911,29 @@ matchStateRemote.OnClientEvent:Connect(function(rawPayload: unknown)
 	local snap = FPSState.Get()
 	if snap.MatchPhase ~= payload.Phase then
 		snap.MatchPhase = payload.Phase
+		if payload.Phase == "ModeSelect" or payload.Phase == "MatchEnd" then
+			snap.IsArsenalOpen = false
+		end
 		FPSState.Notify()
 		applyCameraLockForPhase()
 	end
 end)
 
--- Synchronisation serveur -> client des munitions et du rechargement
+FPSState.Subscribe(function(snap)
+	if (snap.MatchPhase == "InProgress" or snap.MatchPhase == "Countdown") and localPlayer.Character ~= nil then
+		if snap.IsArsenalOpen then
+			localPlayer.CameraMode = Enum.CameraMode.Classic
+			UserInputService.MouseIconEnabled = true
+			isFireHeld = false
+			isAdsHeld = false
+		else
+			localPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
+			UserInputService.MouseIconEnabled = false
+		end
+	end
+end)
+
+-- Synchronisation serveur -> client des munitions, armes et grenades
 ammoUpdateRemote.OnClientEvent:Connect(function(rawPayload: unknown)
 	if typeof(rawPayload) ~= "table" then
 		return
@@ -741,11 +945,19 @@ ammoUpdateRemote.OnClientEvent:Connect(function(rawPayload: unknown)
 	end
 
 	local snap = FPSState.Get()
-	local weaponChanged = (snap.WeaponId ~= stats.Id)
 	snap.WeaponId = stats.Id
+	snap.EquippedSlot = payload.SlotIndex
+	if payload.SlotIndex == 1 then
+		snap.PrimaryId = stats.Id
+	elseif payload.SlotIndex == 2 then
+		snap.SecondaryId = stats.Id
+	end
 	snap.MagAmmo = payload.MagAmmo
 	snap.ReserveAmmo = payload.ReserveAmmo
 	snap.IsReloading = payload.IsReloading
+	snap.GrenadeId = payload.GrenadeId
+	snap.GrenadeCount = payload.GrenadeCount
+
 	if payload.IsReloading and payload.ReloadDuration > 0 then
 		snap.ReloadDuration = payload.ReloadDuration
 		snap.ReloadEndTime = os.clock() + payload.ReloadDuration
@@ -753,13 +965,9 @@ ammoUpdateRemote.OnClientEvent:Connect(function(rawPayload: unknown)
 		snap.ReloadEndTime = 0
 	end
 
-	if weaponChanged then
-		applyViewmodelAppearance(stats)
-	end
 	FPSState.Notify()
 end)
 
--- Réception des traceurs et sons de balles des autres joueurs et bots
 bulletFXRemote.OnClientEvent:Connect(
 	function(startPos: unknown, endPos: unknown, hitNormal: unknown, hitFlesh: unknown, weaponId: unknown)
 		if typeof(startPos) == "Vector3" and typeof(endPos) == "Vector3" then
@@ -773,7 +981,32 @@ bulletFXRemote.OnClientEvent:Connect(
 	end
 )
 
--- Gestion des entrées clavier/souris
+grenadeFXRemote.OnClientEvent:Connect(function(kind: unknown, position: unknown, radius: unknown)
+	if typeof(kind) ~= "string" or typeof(position) ~= "Vector3" then
+		return
+	end
+	local radNum = if typeof(radius) == "number" then radius else 20
+
+	if kind == "Explosion" then
+		spawnExplosionFX(position, radNum)
+		AudioManager.Play3D("GrenadeExplosion", position)
+
+		local cam = Workspace.CurrentCamera
+		if cam ~= nil then
+			local dist = (cam.CFrame.Position - position).Magnitude
+			if dist < radNum * 2.2 then
+				local strength = math.clamp(1 - dist / (radNum * 2.2), 0.05, 1)
+				screenShakeMag = math.max(screenShakeMag, 0.045 * strength)
+			end
+		end
+	elseif kind == "Flash" then
+		AudioManager.Play3D("GrenadeFlash", position)
+	elseif kind == "Beep" then
+		AudioManager.Play3D("GrenadeBeep", position)
+	end
+end)
+
+-- Entrées clavier / souris
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 	if gameProcessed then
 		return
@@ -797,12 +1030,23 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		end
 	elseif input.KeyCode == Enum.KeyCode.R then
 		requestReload()
+	elseif input.KeyCode == Enum.KeyCode.G then
+		startCookGrenade()
 	elseif input.KeyCode == Enum.KeyCode.One then
 		switchWeaponSlot(1)
 	elseif input.KeyCode == Enum.KeyCode.Two then
 		switchWeaponSlot(2)
-	elseif input.KeyCode == Enum.KeyCode.Three then
-		switchWeaponSlot(3)
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input: InputObject, gameProcessed: boolean)
+	if gameProcessed then
+		return
+	end
+	if input.UserInputType == Enum.UserInputType.MouseWheel then
+		local snap = FPSState.Get()
+		local nextSlot = if snap.EquippedSlot == 1 then 2 else 1
+		switchWeaponSlot(nextSlot)
 	end
 end)
 
@@ -813,6 +1057,8 @@ UserInputService.InputEnded:Connect(function(input: InputObject)
 		isAdsHeld = false
 	elseif input.KeyCode == Enum.KeyCode.LeftShift then
 		isSprintHeld = false
+	elseif input.KeyCode == Enum.KeyCode.G then
+		releaseGrenade()
 	end
 end)
 

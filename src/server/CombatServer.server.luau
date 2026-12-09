@@ -5,10 +5,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
+local GrenadeServer = require(script.Parent.GrenadeServer)
 local MatchRegistry = require(script.Parent.MatchRegistry)
 
 type WeaponId = WeaponConfig.WeaponId
+type GrenadeId = WeaponConfig.GrenadeId
 type WeaponStats = WeaponConfig.WeaponStats
+type LoadoutPayload = WeaponConfig.LoadoutPayload
 type CombatFeedbackPayload = WeaponConfig.CombatFeedbackPayload
 type AmmoSyncPayload = WeaponConfig.AmmoSyncPayload
 
@@ -18,8 +21,12 @@ type WeaponAmmoState = {
 }
 
 type PlayerCombatState = {
-	EquippedWeapon: WeaponId,
+	SelectedLoadout: LoadoutPayload,
+	SlotWeapons: { WeaponId },
+	EquippedSlot: number,
 	AmmoByWeapon: { [WeaponId]: WeaponAmmoState },
+	GrenadeId: GrenadeId,
+	GrenadeCount: number,
 	LastFireClock: number,
 	EquipReadyClock: number,
 	IsReloading: boolean,
@@ -30,6 +37,8 @@ type PlayerCombatState = {
 local MAX_ORIGIN_DISTANCE_FROM_HEAD = 14.0
 local FIRE_RATE_JITTER_TOLERANCE = 0.90
 local MAX_ACCESSORY_PASSTHROUGH_STEPS = 4
+
+local rng = Random.new()
 
 local function ensureRemoteEvent(folder: Instance, name: string): RemoteEvent
 	local existing = folder:FindFirstChild(name)
@@ -55,6 +64,9 @@ local switchWeaponRemote = ensureRemoteEvent(remotesFolder, "SwitchWeapon")
 local combatFeedbackRemote = ensureRemoteEvent(remotesFolder, "CombatFeedback")
 local ammoUpdateRemote = ensureRemoteEvent(remotesFolder, "AmmoUpdate")
 local bulletFXRemote = ensureRemoteEvent(remotesFolder, "BulletFX")
+local selectLoadoutRemote = ensureRemoteEvent(remotesFolder, "SelectLoadout")
+local throwGrenadeRemote = ensureRemoteEvent(remotesFolder, "ThrowGrenade")
+local grenadeFXRemote = ensureRemoteEvent(remotesFolder, "GrenadeFX")
 
 local playerStates: { [Player]: PlayerCombatState } = {}
 
@@ -67,25 +79,28 @@ local function isFiniteVector3(vec: Vector3): boolean
 		and math.abs(vec.Z) < 1e6
 end
 
-local function buildFreshAmmoTable(): { [WeaponId]: WeaponAmmoState }
+local function cloneDefaultLoadout(): LoadoutPayload
 	return {
-		M4A1 = {
-			MagAmmo = WeaponConfig.Weapons.M4A1.MagazineSize,
-			ReserveAmmo = WeaponConfig.Weapons.M4A1.MaxReserveAmmo,
-		},
-		MP5 = {
-			MagAmmo = WeaponConfig.Weapons.MP5.MagazineSize,
-			ReserveAmmo = WeaponConfig.Weapons.MP5.MaxReserveAmmo,
-		},
-		INTERVENTION = {
-			MagAmmo = WeaponConfig.Weapons.INTERVENTION.MagazineSize,
-			ReserveAmmo = WeaponConfig.Weapons.INTERVENTION.MaxReserveAmmo,
-		},
+		PrimaryId = WeaponConfig.DefaultLoadout.PrimaryId,
+		SecondaryId = WeaponConfig.DefaultLoadout.SecondaryId,
+		GrenadeId = WeaponConfig.DefaultLoadout.GrenadeId,
 	}
 end
 
+local function makeAmmoForWeapon(weaponId: WeaponId): WeaponAmmoState
+	local stats = WeaponConfig.Weapons[weaponId]
+	return {
+		MagAmmo = stats.MagazineSize,
+		ReserveAmmo = stats.MaxReserveAmmo,
+	}
+end
+
+local function getEquippedWeaponId(state: PlayerCombatState): WeaponId
+	return state.SlotWeapons[state.EquippedSlot] or state.SlotWeapons[1]
+end
+
 local function sendAmmoSync(player: Player, state: PlayerCombatState, reloadDuration: number): ()
-	local currentId = state.EquippedWeapon
+	local currentId = getEquippedWeaponId(state)
 	local ammo = state.AmmoByWeapon[currentId]
 	if ammo == nil then
 		return
@@ -93,10 +108,13 @@ local function sendAmmoSync(player: Player, state: PlayerCombatState, reloadDura
 
 	local payload: AmmoSyncPayload = {
 		WeaponId = currentId,
+		SlotIndex = state.EquippedSlot,
 		MagAmmo = ammo.MagAmmo,
 		ReserveAmmo = ammo.ReserveAmmo,
 		IsReloading = state.IsReloading,
 		ReloadDuration = reloadDuration,
+		GrenadeId = state.GrenadeId,
+		GrenadeCount = state.GrenadeCount,
 	}
 	ammoUpdateRemote:FireClient(player, payload)
 end
@@ -104,8 +122,17 @@ end
 local function resetLoadoutForCharacter(player: Player, state: PlayerCombatState): ()
 	state.ReloadToken += 1
 	state.IsReloading = false
-	state.EquippedWeapon = "M4A1"
-	state.AmmoByWeapon = buildFreshAmmoTable()
+	state.SlotWeapons = {
+		state.SelectedLoadout.PrimaryId,
+		state.SelectedLoadout.SecondaryId,
+	}
+	state.EquippedSlot = 1
+	state.AmmoByWeapon = {
+		[state.SlotWeapons[1]] = makeAmmoForWeapon(state.SlotWeapons[1]),
+		[state.SlotWeapons[2]] = makeAmmoForWeapon(state.SlotWeapons[2]),
+	}
+	state.GrenadeId = state.SelectedLoadout.GrenadeId
+	state.GrenadeCount = WeaponConfig.Grenades[state.GrenadeId].MaxCount
 	state.LastFireClock = 0
 	state.EquipReadyClock = os.clock()
 	sendAmmoSync(player, state, 0)
@@ -147,6 +174,10 @@ local function performPenetratingRaycast(
 	if clientFxFolder ~= nil then
 		table.insert(filterList, clientFxFolder)
 	end
+	local grenadesFolder = Workspace:FindFirstChild("ActiveGrenades")
+	if grenadesFolder ~= nil then
+		table.insert(filterList, grenadesFolder)
+	end
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -183,6 +214,17 @@ local function performPenetratingRaycast(
 	return nil
 end
 
+local function computePelletDirection(baseDir: Vector3, coneDeg: number): Vector3
+	if coneDeg <= 0.01 then
+		return baseDir
+	end
+	local lookCF = CFrame.lookAt(Vector3.zero, baseDir)
+	local maxRad = math.rad(coneDeg)
+	local angle = rng:NextNumber(0, math.pi * 2)
+	local radius = math.sqrt(rng:NextNumber()) * maxRad
+	return (lookCF * CFrame.Angles(math.sin(angle) * radius, math.cos(angle) * radius, 0)).LookVector.Unit
+end
+
 local function onShootRequested(player: Player, rawOrigin: unknown, rawDirection: unknown): ()
 	if MatchRegistry.Phase ~= "InProgress" then
 		return
@@ -217,13 +259,13 @@ local function onShootRequested(player: Player, rawOrigin: unknown, rawDirection
 		return
 	end
 
-	-- Validation anti-spoof de la position d'origine du tir
 	if (origin - headPart.Position).Magnitude > MAX_ORIGIN_DISTANCE_FROM_HEAD then
 		return
 	end
 
-	local stats: WeaponStats = WeaponConfig.Weapons[state.EquippedWeapon]
-	local ammo = state.AmmoByWeapon[state.EquippedWeapon]
+	local weaponId = getEquippedWeaponId(state)
+	local stats: WeaponStats = WeaponConfig.Weapons[weaponId]
+	local ammo = state.AmmoByWeapon[weaponId]
 	if ammo == nil or ammo.MagAmmo <= 0 then
 		return
 	end
@@ -238,52 +280,79 @@ local function onShootRequested(player: Player, rawOrigin: unknown, rawDirection
 		return
 	end
 
-	-- Tirer retire immédiatement la protection de spawn
 	if character:GetAttribute("SpawnProtected") == true then
 		character:SetAttribute("SpawnProtected", false)
 	end
 
-	-- Consommation autoritaire de la munition
 	state.LastFireClock = now
 	ammo.MagAmmo -= 1
 	sendAmmoSync(player, state, 0)
 
 	local unitDirection = direction.Unit
-	local rayResult = performPenetratingRaycast(character, origin, unitDirection, stats.Range)
+	local pellets = math.max(1, stats.Pellets)
+	local pelletCone = if pellets > 1 then 3.2 else 0
 
-	local endPosition = if rayResult ~= nil then rayResult.Position else (origin + unitDirection * stats.Range)
-	local hitNormal = if rayResult ~= nil then rayResult.Normal else nil
-	local hitFlesh = false
+	local hitTotals: { [Model]: { Damage: number, Eliminated: boolean, Headshot: boolean } } = {}
+	local primaryEndPos = origin + unitDirection * stats.Range
+	local primaryHitNormal: Vector3? = nil
+	local primaryHitFlesh = false
 
-	if rayResult ~= nil then
-		local victimModel, victimHumanoid = findTargetHumanoidModel(rayResult.Instance)
-		if victimModel ~= nil and victimHumanoid ~= nil and victimHumanoid.Health > 0 then
-			hitFlesh = true
-			local isHeadshot = (rayResult.Instance.Name == "Head")
-			local rawDamage = if isHeadshot
-				then stats.Damage * stats.HeadshotMultiplier
-				else stats.Damage
+	for p = 1, pellets do
+		local shotDir = if p == 1 then unitDirection else computePelletDirection(unitDirection, pelletCone)
+		local rayResult = performPenetratingRaycast(character, origin, shotDir, stats.Range)
+		local endPosition = if rayResult ~= nil then rayResult.Position else (origin + shotDir * stats.Range)
+		local hitNormal = if rayResult ~= nil then rayResult.Normal else nil
+		local hitFlesh = false
 
-			local hitApplied, wasEliminated, finalDamage =
-				MatchRegistry.ApplyDamage(character, victimModel, rawDamage, stats.Id, isHeadshot)
+		if rayResult ~= nil then
+			local victimModel, victimHumanoid = findTargetHumanoidModel(rayResult.Instance)
+			if victimModel ~= nil and victimHumanoid ~= nil and victimHumanoid.Health > 0 then
+				hitFlesh = true
+				local isHeadshot = (rayResult.Instance.Name == "Head")
+				local rawDamage = if isHeadshot
+					then stats.Damage * stats.HeadshotMultiplier
+					else stats.Damage
 
-			if hitApplied then
-				local victimDisplayName = MatchRegistry.GetDisplayNameFromModel(victimModel)
-				local feedback: CombatFeedbackPayload = {
-					Kind = if wasEliminated then "Kill" else "Hit",
-					IsHeadshot = isHeadshot,
-					Damage = finalDamage,
-					VictimName = victimDisplayName,
-				}
-				combatFeedbackRemote:FireClient(player, feedback)
+				local hitApplied, wasEliminated, finalDamage =
+					MatchRegistry.ApplyDamage(character, victimModel, rawDamage, stats.Id, isHeadshot)
+
+				if hitApplied then
+					local agg = hitTotals[victimModel]
+					if agg == nil then
+						hitTotals[victimModel] = {
+							Damage = finalDamage,
+							Eliminated = wasEliminated,
+							Headshot = isHeadshot,
+						}
+					else
+						agg.Damage += finalDamage
+						agg.Eliminated = agg.Eliminated or wasEliminated
+						agg.Headshot = agg.Headshot or isHeadshot
+					end
+				end
 			end
+		end
+
+		if p == 1 then
+			primaryEndPos = endPosition
+			primaryHitNormal = hitNormal
+			primaryHitFlesh = hitFlesh
 		end
 	end
 
-	-- Réplication visuelle et sonore aux autres clients
+	for victimModel, agg in hitTotals do
+		local feedback: CombatFeedbackPayload = {
+			Kind = if agg.Eliminated then "Kill" else "Hit",
+			IsHeadshot = agg.Headshot,
+			Damage = agg.Damage,
+			VictimName = MatchRegistry.GetDisplayNameFromModel(victimModel),
+		}
+		combatFeedbackRemote:FireClient(player, feedback)
+	end
+
 	for _, otherPlayer in Players:GetPlayers() do
 		if otherPlayer ~= player then
-			bulletFXRemote:FireClient(otherPlayer, origin, endPosition, hitNormal, hitFlesh, stats.Id)
+			bulletFXRemote:FireClient(otherPlayer, origin, primaryEndPos, primaryHitNormal, primaryHitFlesh, stats.Id)
 		end
 	end
 end
@@ -303,7 +372,7 @@ local function onReloadRequested(player: Player): ()
 		return
 	end
 
-	local weaponId = state.EquippedWeapon
+	local weaponId = getEquippedWeaponId(state)
 	local stats = WeaponConfig.Weapons[weaponId]
 	local ammo = state.AmmoByWeapon[weaponId]
 	if ammo == nil then
@@ -346,42 +415,157 @@ local function onReloadRequested(player: Player): ()
 	end)
 end
 
-local function onSwitchWeaponRequested(player: Player, rawWeaponId: unknown): ()
-	if typeof(rawWeaponId) ~= "string" then
-		return
-	end
-
+local function onSwitchWeaponRequested(player: Player, rawSlotOrWeapon: unknown): ()
 	local state = playerStates[player]
 	if state == nil then
 		return
 	end
-
 	if getAliveHumanoid(player.Character) == nil then
 		return
 	end
 
-	local targetStats = WeaponConfig.GetById(rawWeaponId)
+	local targetSlot: number? = nil
+	if typeof(rawSlotOrWeapon) == "number" then
+		local rounded = math.round(rawSlotOrWeapon)
+		if rounded == 1 or rounded == 2 then
+			targetSlot = rounded
+		end
+	elseif typeof(rawSlotOrWeapon) == "string" then
+		for idx, id in state.SlotWeapons do
+			if id == rawSlotOrWeapon then
+				targetSlot = idx
+				break
+			end
+		end
+	end
+
+	if targetSlot == nil then
+		return
+	end
+	if state.EquippedSlot == targetSlot and not state.IsReloading then
+		return
+	end
+
+	local targetWeaponId = state.SlotWeapons[targetSlot]
+	local targetStats = WeaponConfig.Weapons[targetWeaponId]
 	if targetStats == nil then
 		return
 	end
 
-	if state.EquippedWeapon == targetStats.Id and not state.IsReloading then
-		return
-	end
-
-	-- Annule tout rechargement en cours lors d'un changement d'arme
 	state.ReloadToken += 1
 	state.IsReloading = false
-	state.EquippedWeapon = targetStats.Id
+	state.EquippedSlot = targetSlot
 	state.EquipReadyClock = os.clock() + (targetStats.EquipTime * 0.85)
 
 	sendAmmoSync(player, state, 0)
 end
 
+local function onSelectLoadoutRequested(player: Player, rawPayload: unknown): ()
+	if typeof(rawPayload) ~= "table" then
+		return
+	end
+	local state = playerStates[player]
+	if state == nil then
+		return
+	end
+
+	local payload = rawPayload :: LoadoutPayload
+	local primaryStats = WeaponConfig.GetById(tostring(payload.PrimaryId))
+	local secondaryStats = WeaponConfig.GetById(tostring(payload.SecondaryId))
+	local grenadeStats = WeaponConfig.GetGrenadeById(tostring(payload.GrenadeId))
+
+	if primaryStats == nil or primaryStats.SlotType ~= "Primary" then
+		return
+	end
+	if secondaryStats == nil or secondaryStats.SlotType ~= "Secondary" then
+		return
+	end
+	if grenadeStats == nil then
+		return
+	end
+
+	state.SelectedLoadout = {
+		PrimaryId = primaryStats.Id,
+		SecondaryId = secondaryStats.Id,
+		GrenadeId = grenadeStats.Id,
+	}
+
+	-- Si la partie n'a pas encore démarré (ou en countdown), on applique immédiatement
+	if MatchRegistry.Phase == "ModeSelect" or MatchRegistry.Phase == "Countdown" or player.Character == nil then
+		resetLoadoutForCharacter(player, state)
+	end
+end
+
+local function onThrowGrenadeRequested(
+	player: Player,
+	rawOrigin: unknown,
+	rawDirection: unknown,
+	rawCooked: unknown
+): ()
+	if MatchRegistry.Phase ~= "InProgress" then
+		return
+	end
+	if typeof(rawOrigin) ~= "Vector3" or typeof(rawDirection) ~= "Vector3" then
+		return
+	end
+
+	local origin: Vector3 = rawOrigin
+	local direction: Vector3 = rawDirection
+	if not isFiniteVector3(origin) or not isFiniteVector3(direction) or direction.Magnitude < 1e-4 then
+		return
+	end
+
+	local state = playerStates[player]
+	if state == nil or state.GrenadeCount <= 0 then
+		return
+	end
+
+	local character = player.Character
+	if getAliveHumanoid(character) == nil or character == nil then
+		return
+	end
+
+	local headPart = character:FindFirstChild("Head") or character:FindFirstChild("HumanoidRootPart")
+	if headPart == nil or not headPart:IsA("BasePart") then
+		return
+	end
+	if (origin - headPart.Position).Magnitude > MAX_ORIGIN_DISTANCE_FROM_HEAD then
+		return
+	end
+
+	local cooked = if typeof(rawCooked) == "number" then rawCooked else 0
+
+	if character:GetAttribute("SpawnProtected") == true then
+		character:SetAttribute("SpawnProtected", false)
+	end
+
+	state.GrenadeCount -= 1
+	sendAmmoSync(player, state, 0)
+
+	GrenadeServer.SpawnThrownGrenade(
+		player,
+		character,
+		state.GrenadeId,
+		origin,
+		direction.Unit,
+		cooked,
+		grenadeFXRemote,
+		combatFeedbackRemote
+	)
+end
+
 local function setupPlayer(player: Player): ()
+	local defaultLoadout = cloneDefaultLoadout()
 	local state: PlayerCombatState = {
-		EquippedWeapon = "M4A1",
-		AmmoByWeapon = buildFreshAmmoTable(),
+		SelectedLoadout = defaultLoadout,
+		SlotWeapons = { defaultLoadout.PrimaryId, defaultLoadout.SecondaryId },
+		EquippedSlot = 1,
+		AmmoByWeapon = {
+			[defaultLoadout.PrimaryId] = makeAmmoForWeapon(defaultLoadout.PrimaryId),
+			[defaultLoadout.SecondaryId] = makeAmmoForWeapon(defaultLoadout.SecondaryId),
+		},
+		GrenadeId = defaultLoadout.GrenadeId,
+		GrenadeCount = WeaponConfig.Grenades[defaultLoadout.GrenadeId].MaxCount,
 		LastFireClock = 0,
 		EquipReadyClock = os.clock(),
 		IsReloading = false,
@@ -397,6 +581,8 @@ local function setupPlayer(player: Player): ()
 
 	if player.Character ~= nil then
 		resetLoadoutForCharacter(player, state)
+	else
+		sendAmmoSync(player, state, 0)
 	end
 end
 
@@ -421,3 +607,5 @@ end
 shootRemote.OnServerEvent:Connect(onShootRequested)
 reloadRemote.OnServerEvent:Connect(onReloadRequested)
 switchWeaponRemote.OnServerEvent:Connect(onSwitchWeaponRequested)
+selectLoadoutRemote.OnServerEvent:Connect(onSelectLoadoutRequested)
+throwGrenadeRemote.OnServerEvent:Connect(onThrowGrenadeRequested)
