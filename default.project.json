@@ -1,19 +1,44 @@
 {
-  "name": "jeu-rblox",
+  "name": "cod-fps-rojo",
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
+      "$ignoreUnknownInstances": true,
       "Shared": {
         "$path": "src/shared"
+      },
+      "Remotes": {
+        "$className": "Folder",
+        "Shoot": {
+          "$className": "RemoteEvent"
+        },
+        "Reload": {
+          "$className": "RemoteEvent"
+        },
+        "SwitchWeapon": {
+          "$className": "RemoteEvent"
+        },
+        "CombatFeedback": {
+          "$className": "RemoteEvent"
+        },
+        "AmmoUpdate": {
+          "$className": "RemoteEvent"
+        },
+        "BulletFX": {
+          "$className": "RemoteEvent"
+        }
       }
     },
     "ServerScriptService": {
+      "$ignoreUnknownInstances": true,
       "Server": {
         "$path": "src/server"
       }
     },
     "StarterPlayer": {
+      "$ignoreUnknownInstances": true,
       "StarterPlayerScripts": {
+        "$ignoreUnknownInstances": true,
         "Client": {
           "$path": "src/client"
         }
