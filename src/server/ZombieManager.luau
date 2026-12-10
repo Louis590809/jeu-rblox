@@ -780,8 +780,8 @@ local function stepZombie(zombie: ZombieRuntime, now: number, dt: number): ()
 	local targetChar, targetRoot = findNearestAlivePlayer(zombie.RootPart.Position)
 	local playerDist = if targetRoot ~= nil then (targetRoot.Position - zombie.RootPart.Position).Magnitude else math.huge
 
-	-- Priorité : attaquer un joueur très proche (<= 17 studs), sinon foncer détruire le Tasty Crousty !
-	local attackTasty = TastyCroustyManager.IsActive() and (targetRoot == nil or playerDist > 17)
+	-- Priorité : attaquer un joueur proche dans le hood (<= 28 studs), sinon foncer détruire le Tasty Crousty !
+	local attackTasty = TastyCroustyManager.IsActive() and (targetRoot == nil or playerDist > 28)
 	local goalPosition: Vector3
 	if attackTasty then
 		goalPosition = TastyCroustyManager.GetCenterPosition() + Vector3.new(0, 2, 0)

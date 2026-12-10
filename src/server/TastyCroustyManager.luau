@@ -485,7 +485,7 @@ local function buildTastyCroustyBuilding(): ()
 	local hpBb = Instance.new("BillboardGui")
 	hpBb.Size = UDim2.fromOffset(260, 40)
 	hpBb.StudsOffset = Vector3.new(0, 7.6, 0)
-	hpBb.MaxDistance = 160
+	hpBb.MaxDistance = 300
 	hpBb.AlwaysOnTop = true
 	hpBb.Parent = body
 

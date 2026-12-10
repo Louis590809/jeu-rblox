@@ -89,13 +89,13 @@ function SpawnManager.GetBestSpawnCFrame(team: TeamId, mode: GameMode, excludeMo
 		if child:IsA("BasePart") then
 			table.insert(allSpawns, child)
 			local tag = child:GetAttribute("SpawnTeam")
-			if mode == "TDM" and tag == team then
+			if (mode == "TDM" or mode == "ZOMBIES") and tag == team then
 				table.insert(teamSpawns, child)
 			end
 		end
 	end
 
-	local candidates = if (#teamSpawns > 0 and mode == "TDM") then teamSpawns else allSpawns
+	local candidates = if (#teamSpawns > 0 and (mode == "TDM" or mode == "ZOMBIES")) then teamSpawns else allSpawns
 	if #candidates == 0 then
 		return CFrame.new(0, 5, 0)
 	end

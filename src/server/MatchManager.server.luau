@@ -370,6 +370,15 @@ local function startMatch(mode: GameMode, totalCombatants: number, difficulty: B
 	matchToken += 1
 	local activeToken = matchToken
 
+	local activeArena = ArenaBuilder.EnsureMapForMode(mode)
+	SpawnManager.Init(activeArena.SpawnsFolder, function()
+		if MatchRegistry.Mode == "ZOMBIES" then
+			return ZombieManager.GetAliveModels()
+		end
+		return BotManager.GetAliveModels()
+	end)
+	BotManager.Init(activeArena.PatrolPoints, bulletFXRemote)
+
 	local modeDef = GameConfig.Modes[mode]
 	MatchRegistry.Phase = "Countdown"
 	MatchRegistry.Mode = mode
