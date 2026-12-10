@@ -61,8 +61,8 @@ function WallBuyManager.SpawnWallBuys(): ()
 			local board = Instance.new("Part")
 			board.Name = "Board"
 			board.Size = Vector3.new(4.8, 2.5, 0.25)
-			board.Color = Color3.fromRGB(18, 21, 19)
-			board.Material = Enum.Material.SmoothPlastic
+			board.Color = Color3.fromRGB(20, 23, 28)
+			board.Material = Enum.Material.Metal
 			board.Anchored = true
 			board.CanCollide = false
 			board.CanQuery = false
@@ -73,7 +73,7 @@ function WallBuyManager.SpawnWallBuys(): ()
 			local trim = Instance.new("Part")
 			trim.Name = "ChalkGlow"
 			trim.Size = Vector3.new(5.05, 2.75, 0.14)
-			trim.Color = Color3.fromRGB(228, 168, 52)
+			trim.Color = Color3.fromRGB(240, 138, 44)
 			trim.Material = Enum.Material.Neon
 			trim.Anchored = true
 			trim.CanCollide = false
@@ -88,48 +88,69 @@ function WallBuyManager.SpawnWallBuys(): ()
 			local weaponBoardCF = placement.CFrame * CFrame.new(0, 0.05, -0.35) * CFrame.Angles(0, math.rad(90), 0)
 			WeaponModelBuilder.ApplyTransform(builtWeapon, weaponBoardCF, 0, 0)
 
-			-- Panneau d'info flottant lisible à l'approche
+			-- Panneau flottant unifié FLOKO WAR
 			local billboard = Instance.new("BillboardGui")
 			billboard.Name = "PriceTag"
-			billboard.Size = UDim2.fromOffset(210, 56)
+			billboard.Size = UDim2.fromOffset(186, 54)
 			billboard.StudsOffset = Vector3.new(0, 2.1, 0)
 			billboard.AlwaysOnTop = false
-			billboard.MaxDistance = 30
+			billboard.MaxDistance = 32
 			billboard.Adornee = board
 			billboard.Parent = station
 
 			local bg = Instance.new("Frame")
 			bg.Size = UDim2.fromScale(1, 1)
-			bg.BackgroundColor3 = Color3.fromRGB(13, 15, 13)
-			bg.BackgroundTransparency = 0.18
+			bg.BackgroundColor3 = Color3.fromRGB(20, 23, 28)
+			bg.BackgroundTransparency = 0.14
 			bg.BorderSizePixel = 0
 			bg.Parent = billboard
 
+			local grad = Instance.new("UIGradient")
+			grad.Rotation = 90
+			grad.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(195, 202, 212)),
+			})
+			grad.Parent = bg
+
+			local stroke = Instance.new("UIStroke")
+			stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+			stroke.Thickness = 1
+			stroke.Color = Color3.fromRGB(255, 255, 255)
+			stroke.Transparency = 0.84
+			stroke.Parent = bg
+
+			local topBar = Instance.new("Frame")
+			topBar.Size = UDim2.new(1, 0, 0, 3)
+			topBar.BackgroundColor3 = Color3.fromRGB(240, 138, 44)
+			topBar.BorderSizePixel = 0
+			topBar.Parent = bg
+
 			local titleLbl = Instance.new("TextLabel")
-			titleLbl.Position = UDim2.fromOffset(6, 4)
-			titleLbl.Size = UDim2.new(1, -12, 0, 22)
+			titleLbl.Position = UDim2.fromOffset(6, 6)
+			titleLbl.Size = UDim2.new(1, -12, 0, 20)
 			titleLbl.BackgroundTransparency = 1
 			titleLbl.Font = Enum.Font.Oswald
-			titleLbl.TextSize = 19
-			titleLbl.TextColor3 = Color3.fromRGB(238, 235, 226)
+			titleLbl.TextSize = 18
+			titleLbl.TextColor3 = Color3.fromRGB(246, 246, 244)
 			titleLbl.Text = string.upper(stats.DisplayName)
 			titleLbl.Parent = bg
 
 			local priceLbl = Instance.new("TextLabel")
 			priceLbl.Position = UDim2.fromOffset(6, 28)
-			priceLbl.Size = UDim2.new(1, -12, 0, 22)
+			priceLbl.Size = UDim2.new(1, -12, 0, 20)
 			priceLbl.BackgroundTransparency = 1
-			priceLbl.Font = Enum.Font.RobotoMono
-			priceLbl.TextSize = 12
-			priceLbl.TextColor3 = Color3.fromRGB(228, 168, 52)
-			priceLbl.Text = string.format("%d PTS  |  MUN: %d PTS", cost, ammoCost)
+			priceLbl.Font = Enum.Font.BuilderSansBold
+			priceLbl.TextSize = 13
+			priceLbl.TextColor3 = Color3.fromRGB(250, 204, 72)
+			priceLbl.Text = string.format("%d $  •  MUN %d $", cost, ammoCost)
 			priceLbl.Parent = bg
 
 			-- Interaction [E] native via ProximityPrompt
 			local prompt = Instance.new("ProximityPrompt")
 			prompt.Name = "BuyPrompt"
-			prompt.ActionText = "ACHETER " .. string.upper(stats.DisplayName)
-			prompt.ObjectText = string.format("%d PTS (MUNITIONS: %d PTS)", cost, ammoCost)
+			prompt.ActionText = string.upper(stats.DisplayName)
+			prompt.ObjectText = string.format("%d $  (MUN %d $)", cost, ammoCost)
 			prompt.KeyboardKeyCode = Enum.KeyCode.E
 			prompt.HoldDuration = 0
 			prompt.MaxActivationDistance = 10

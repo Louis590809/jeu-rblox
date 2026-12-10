@@ -160,14 +160,13 @@ local function refreshPadLabels(): ()
 		local nextLvl = barricadeLevel + 1
 		local cost = cfg.BarricadeCosts[nextLvl]
 		if cost ~= nil then
-			local extra = if nextLvl == 3 then " + BARBELÉS" else ""
-			barVis.TitleLabel.Text = string.format("BARRICADES NIV.%d%s", nextLvl, extra)
+			barVis.TitleLabel.Text = string.format("BARRICADES N%d", nextLvl)
 			barVis.PriceLabel.Text = string.format("%d $", cost)
-			barVis.Pad.Color = Color3.fromRGB(234, 136, 46)
+			barVis.Pad.Color = Color3.fromRGB(240, 138, 44)
 		else
-			barVis.TitleLabel.Text = "BARRICADES MAX (BARBELÉS)"
+			barVis.TitleLabel.Text = "BARRICADES MAX"
 			barVis.PriceLabel.Text = "MAX"
-			barVis.Pad.Color = Color3.fromRGB(72, 78, 72)
+			barVis.Pad.Color = Color3.fromRGB(72, 78, 86)
 		end
 	end
 
@@ -176,13 +175,13 @@ local function refreshPadLabels(): ()
 		local nextIdx = turretCount + 1
 		local cost = cfg.TurretCosts[nextIdx]
 		if cost ~= nil then
-			turVis.TitleLabel.Text = string.format("TOURELLE AUTO (%d/%d)", nextIdx, #cfg.TurretCosts)
+			turVis.TitleLabel.Text = string.format("TOURELLE %d/%d", nextIdx, #cfg.TurretCosts)
 			turVis.PriceLabel.Text = string.format("%d $", cost)
-			turVis.Pad.Color = Color3.fromRGB(82, 162, 224)
+			turVis.Pad.Color = Color3.fromRGB(82, 164, 238)
 		else
-			turVis.TitleLabel.Text = "TOURELLES AUTO MAX (4/4)"
+			turVis.TitleLabel.Text = "TOURELLES MAX"
 			turVis.PriceLabel.Text = "MAX"
-			turVis.Pad.Color = Color3.fromRGB(72, 78, 72)
+			turVis.Pad.Color = Color3.fromRGB(72, 78, 86)
 		end
 	end
 
@@ -192,28 +191,28 @@ local function refreshPadLabels(): ()
 		local cost = cfg.FryerCosts[nextLvl]
 		if cost ~= nil then
 			local inc = cfg.FryerIncomePerSec[nextLvl] or 0
-			fryVis.TitleLabel.Text = string.format("FRITEUSES NIV.%d (+%d $/s)", nextLvl, inc)
+			fryVis.TitleLabel.Text = string.format("FRITEUSE +%d$/s", inc)
 			fryVis.PriceLabel.Text = string.format("%d $", cost)
-			fryVis.Pad.Color = Color3.fromRGB(244, 194, 64)
+			fryVis.Pad.Color = Color3.fromRGB(250, 204, 72)
 		else
-			fryVis.TitleLabel.Text = string.format("FRITEUSES MAX (+%d $/s)", getIncomePerSec())
+			fryVis.TitleLabel.Text = string.format("FRITEUSES +%d$/s", getIncomePerSec())
 			fryVis.PriceLabel.Text = "MAX"
-			fryVis.Pad.Color = Color3.fromRGB(72, 78, 72)
+			fryVis.Pad.Color = Color3.fromRGB(72, 78, 86)
 		end
 	end
 
 	local repVis = padVisuals.REPAIR
 	if repVis ~= nil then
-		repVis.TitleLabel.Text = string.format("RÉPARER TASTY (+%d PV)", cfg.RepairAmount)
+		repVis.TitleLabel.Text = string.format("RÉPARER +%d PV", cfg.RepairAmount)
 		repVis.PriceLabel.Text = string.format("%d $", cfg.RepairCost)
-		repVis.Pad.Color = Color3.fromRGB(116, 198, 124)
+		repVis.Pad.Color = Color3.fromRGB(124, 214, 146)
 	end
 
 	local upgVis = padVisuals.WEAPON_UPGRADE
 	if upgVis ~= nil then
-		upgVis.TitleLabel.Text = "BOOST ARME CROUSTY (PERSO)"
-		upgVis.PriceLabel.Text = string.format("%d / %d / %d $", cfg.WeaponUpgradeCosts[1], cfg.WeaponUpgradeCosts[2], cfg.WeaponUpgradeCosts[3])
-		upgVis.Pad.Color = Color3.fromRGB(218, 86, 62)
+		upgVis.TitleLabel.Text = "BOOST ARME"
+		upgVis.PriceLabel.Text = string.format("%d $", cfg.WeaponUpgradeCosts[1])
+		upgVis.Pad.Color = Color3.fromRGB(232, 82, 72)
 	end
 end
 
@@ -338,57 +337,72 @@ local function rebuildTurretsVisual(): ()
 end
 
 local function createTycoonPad(padId: string, position: Vector3, defaultColor: Color3, onStep: (Player) -> ()): ()
-	local pad = makePart(baseFolder, "Pad_" .. padId, Vector3.new(4.2, 0.35, 4.2), CFrame.new(position), defaultColor, Enum.Material.Neon, false)
-	pad.Transparency = 0.25
+	-- Dalle tactique acier fumé + anneau néon fin sur le pourtour (même charte FLOKO WAR)
+	local pad = makePart(baseFolder, "Pad_" .. padId, Vector3.new(4.4, 0.22, 4.4), CFrame.new(position), defaultColor, Enum.Material.Neon, false)
+	pad.Transparency = 0.12
 
-	-- Cadre métallique autour du pad
 	makePart(
 		baseFolder,
-		"PadRim_" .. padId,
-		Vector3.new(4.6, 0.22, 4.6),
-		CFrame.new(position - Vector3.new(0, 0.1, 0)),
-		Color3.fromRGB(24, 26, 28),
+		"PadCenter_" .. padId,
+		Vector3.new(3.85, 0.26, 3.85),
+		CFrame.new(position + Vector3.new(0, 0.02, 0)),
+		Color3.fromRGB(20, 23, 28),
 		Enum.Material.Metal,
 		false
 	)
 
 	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.fromOffset(210, 56)
-	bb.StudsOffset = Vector3.new(0, 3.2, 0)
+	bb.Size = UDim2.fromOffset(176, 54)
+	bb.StudsOffset = Vector3.new(0, 3.0, 0)
 	bb.MaxDistance = 68
 	bb.AlwaysOnTop = false
 	bb.Parent = pad
 
 	local bg = Instance.new("Frame")
 	bg.Size = UDim2.fromScale(1, 1)
-	bg.BackgroundColor3 = Color3.fromRGB(14, 15, 16)
-	bg.BackgroundTransparency = 0.2
+	bg.BackgroundColor3 = Color3.fromRGB(20, 23, 28)
+	bg.BackgroundTransparency = 0.14
 	bg.BorderSizePixel = 0
 	bg.Parent = bb
 
+	local grad = Instance.new("UIGradient")
+	grad.Rotation = 90
+	grad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(195, 202, 212)),
+	})
+	grad.Parent = bg
+
+	local stroke = Instance.new("UIStroke")
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Thickness = 1
+	stroke.Color = Color3.fromRGB(255, 255, 255)
+	stroke.Transparency = 0.84
+	stroke.Parent = bg
+
 	local topLine = Instance.new("Frame")
-	topLine.Size = UDim2.new(1, 0, 0, 2)
+	topLine.Size = UDim2.new(1, 0, 0, 3)
 	topLine.BackgroundColor3 = defaultColor
 	topLine.BorderSizePixel = 0
 	topLine.Parent = bg
 
 	local titleLbl = Instance.new("TextLabel")
-	titleLbl.Position = UDim2.fromOffset(6, 5)
+	titleLbl.Position = UDim2.fromOffset(6, 6)
 	titleLbl.Size = UDim2.new(1, -12, 0, 20)
 	titleLbl.BackgroundTransparency = 1
 	titleLbl.Font = Enum.Font.Oswald
-	titleLbl.TextSize = 16
-	titleLbl.TextColor3 = Color3.fromRGB(242, 240, 234)
+	titleLbl.TextSize = 18
+	titleLbl.TextColor3 = Color3.fromRGB(246, 246, 244)
 	titleLbl.Text = padId
 	titleLbl.Parent = bg
 
 	local priceLbl = Instance.new("TextLabel")
-	priceLbl.Position = UDim2.fromOffset(6, 26)
-	priceLbl.Size = UDim2.new(1, -12, 0, 22)
+	priceLbl.Position = UDim2.fromOffset(6, 28)
+	priceLbl.Size = UDim2.new(1, -12, 0, 20)
 	priceLbl.BackgroundTransparency = 1
-	priceLbl.Font = Enum.Font.RobotoMono
+	priceLbl.Font = Enum.Font.BuilderSansBold
 	priceLbl.TextSize = 14
-	priceLbl.TextColor3 = Color3.fromRGB(246, 198, 72)
+	priceLbl.TextColor3 = Color3.fromRGB(250, 204, 72)
 	priceLbl.Text = "0 $"
 	priceLbl.Parent = bg
 

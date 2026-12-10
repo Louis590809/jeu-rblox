@@ -21,6 +21,7 @@ type Snapshot = FPSState.Snapshot
 
 local Colors = FlockoTheme.Colors
 local Fonts = FlockoTheme.Fonts
+local upperFR = FlockoTheme.UpperFR
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui") :: PlayerGui
@@ -338,7 +339,7 @@ tastyUpdateRemote.OnClientEvent:Connect(function(rawPayload: unknown)
 	tastyStrip.Visible = tastyActive and (snap.MatchPhase == "InProgress" or snap.MatchPhase == "Countdown")
 
 	local ratio = math.clamp(payload.Health / math.max(1, payload.MaxHealth), 0, 1)
-	tastyHeaderLbl.Text = string.format("TASTY CROUSTY   %d / %d PV", payload.Health, payload.MaxHealth)
+	tastyHeaderLbl.Text = string.format("TASTY CROUSTY  •  %d PV", payload.Health)
 	tastyHpFill.Size = UDim2.fromScale(ratio, 1)
 	if ratio <= 0.30 then
 		tastyHpFill.BackgroundColor3 = Colors.Danger
@@ -349,10 +350,10 @@ tastyUpdateRemote.OnClientEvent:Connect(function(rawPayload: unknown)
 	end
 
 	local tierText = if payload.PlayerWeaponTier > 0
-		then string.format("  |  BOOST N%d", payload.PlayerWeaponTier)
+		then string.format("  •  BOOST N%d", payload.PlayerWeaponTier)
 		else ""
 	tastyMetaLbl.Text = string.format(
-		"BARR. %d/3  |  TOURELLES %d/4  |  FRITEUSES +%d $/s%s",
+		"BARR %d/3  •  TOUR %d/4  •  +%d$/s%s",
 		payload.BarricadeLevel,
 		payload.TurretCount,
 		payload.IncomePerSec,
@@ -664,79 +665,77 @@ local function showEliminationConfirm(victimName: string, isHeadshot: boolean, d
 end
 
 -- ============================================================
--- 5. MODULE SANTÉ & POSTURE (BAS GAUCHE — ÉPURÉ FLOKO WAR)
+-- 5. BARRE DE VIE PRO UNIFIÉE (BAS GAUCHE — ULTRA ÉPURÉE)
 -- ============================================================
 local healthCluster = Instance.new("Frame")
 healthCluster.Name = "HealthCluster"
 healthCluster.AnchorPoint = Vector2.new(0, 1)
-healthCluster.Position = UDim2.new(0, 28, 1, -24)
-healthCluster.Size = UDim2.fromOffset(250, 68)
+healthCluster.Position = UDim2.new(0, 28, 1, -26)
+healthCluster.Size = UDim2.fromOffset(236, 56)
 healthCluster.BackgroundTransparency = 1
 healthCluster.BorderSizePixel = 0
 healthCluster.Visible = false
 healthCluster.Parent = screenGui
 FlockoTheme.AttachResponsiveScale(healthCluster)
 
-local healthAccentBar = FlockoTheme.AddAccentBar(healthCluster, "Left", 2, Colors.HealthOk)
+local healthAccentBar = FlockoTheme.AddAccentBar(healthCluster, "Left", 3, Colors.HealthOk)
 
-local healthNumberLabel = FlockoTheme.MakeLabel(healthCluster, "100", Fonts.Display, 42, Colors.TextPrimary)
-healthNumberLabel.Position = UDim2.fromOffset(12, 0)
-healthNumberLabel.Size = UDim2.fromOffset(72, 40)
-healthNumberLabel.TextStrokeTransparency = 0.45
+local healthNumberLabel = FlockoTheme.MakeLabel(healthCluster, "100", Fonts.Display, 44, Colors.TextPrimary)
+healthNumberLabel.Position = UDim2.fromOffset(12, -2)
+healthNumberLabel.Size = UDim2.fromOffset(72, 42)
+healthNumberLabel.TextStrokeTransparency = 0.4
 
-local healthUnitLabel = FlockoTheme.MakeLabel(healthCluster, "PV", Fonts.Mono, 11, Colors.AccentSand)
-healthUnitLabel.Position = UDim2.fromOffset(80, 21)
-healthUnitLabel.Size = UDim2.fromOffset(28, 14)
-healthUnitLabel.TextStrokeTransparency = 0.5
+local healthUnitLabel = FlockoTheme.MakeLabel(healthCluster, "PV", Fonts.Bold, 12, Colors.TextSecondary)
+healthUnitLabel.Position = UDim2.fromOffset(80, 19)
+healthUnitLabel.Size = UDim2.fromOffset(28, 16)
+healthUnitLabel.TextStrokeTransparency = 0.45
 
 local postureLabel = FlockoTheme.MakeLabel(
 	healthCluster,
-	"DEBOUT",
-	Fonts.Mono,
+	"",
+	Fonts.Bold,
 	11,
-	Colors.TextSecondary,
+	Colors.Accent,
 	Enum.TextXAlignment.Right
 )
-postureLabel.Position = UDim2.fromOffset(112, 21)
-postureLabel.Size = UDim2.fromOffset(122, 14)
-postureLabel.TextStrokeTransparency = 0.5
+postureLabel.Position = UDim2.fromOffset(112, 19)
+postureLabel.Size = UDim2.fromOffset(114, 16)
+postureLabel.TextStrokeTransparency = 0.45
 
 local segmentContainer = Instance.new("Frame")
 segmentContainer.Name = "HealthSegments"
 segmentContainer.Position = UDim2.fromOffset(12, 44)
-segmentContainer.Size = UDim2.fromOffset(222, 6)
+segmentContainer.Size = UDim2.fromOffset(214, 6)
 segmentContainer.BackgroundTransparency = 1
 segmentContainer.Parent = healthCluster
 
 local SEGMENT_COUNT = 10
 local healthSegments: { Frame } = {}
 local segWidth = 19
-local segGap = 3
+local segGap = 2
 
 for i = 1, SEGMENT_COUNT do
 	local seg = Instance.new("Frame")
 	seg.Name = "Seg_" .. tostring(i)
 	seg.Position = UDim2.fromOffset((i - 1) * (segWidth + segGap), 0)
-	seg.Size = UDim2.fromOffset(segWidth, 5)
+	seg.Size = UDim2.fromOffset(segWidth, 6)
 	seg.BackgroundColor3 = Colors.HealthOk
 	seg.BorderSizePixel = 0
 	seg.Parent = segmentContainer
 	table.insert(healthSegments, seg)
 end
 
-local healthStatusHint = FlockoTheme.MakeLabel(healthCluster, "OPÉRATIONNEL", Fonts.Mono, 10, Colors.TextSecondary)
-healthStatusHint.Position = UDim2.fromOffset(12, 53)
-healthStatusHint.Size = UDim2.fromOffset(200, 13)
-healthStatusHint.TextStrokeTransparency = 0.5
+local healthStatusHint = FlockoTheme.MakeLabel(healthCluster, "", Fonts.Bold, 10, Colors.TextMuted)
+healthStatusHint.Visible = false
 
 -- ============================================================
--- 6. MODULE ARME, MUNITIONS, GRENADE & RACK ÉPURÉ (BAS DROITE)
+-- 6. MUNITIONS & PUCES ÉQUIPEMENT PRO (BAS DROITE — COMPACT)
 -- ============================================================
 local ammoGroup = Instance.new("Frame")
 ammoGroup.Name = "AmmoGroup"
 ammoGroup.AnchorPoint = Vector2.new(1, 1)
-ammoGroup.Position = UDim2.new(1, -28, 1, -24)
-ammoGroup.Size = UDim2.fromOffset(286, 156)
+ammoGroup.Position = UDim2.new(1, -28, 1, -26)
+ammoGroup.Size = UDim2.fromOffset(316, 114)
 ammoGroup.BackgroundTransparency = 1
 ammoGroup.Visible = false
 ammoGroup.Parent = screenGui
@@ -751,114 +750,107 @@ type RackRow = {
 local rackRows: { RackRow } = {}
 
 local function makeRackRow(order: number, keyText: string): RackRow
-	local row = Instance.new("Frame")
-	row.AnchorPoint = Vector2.new(1, 0)
-	row.Position = UDim2.new(1, 0, 0, (order - 1) * 16)
-	row.Size = UDim2.fromOffset(230, 14)
-	row.BackgroundTransparency = 1
-	row.Parent = ammoGroup
+	local chipW = 74
+	local chip = Instance.new("Frame")
+	chip.Position = UDim2.fromOffset((order - 1) * (chipW + 6), 0)
+	chip.Size = UDim2.fromOffset(chipW, 24)
+	chip.Parent = ammoGroup
+	FlockoTheme.StyleSurface(chip, 0.30)
 
-	local marker = Instance.new("Frame")
-	marker.AnchorPoint = Vector2.new(1, 0.5)
-	marker.Position = UDim2.new(1, 0, 0.5, 0)
-	marker.Size = UDim2.fromOffset(2, 10)
-	marker.BackgroundColor3 = Colors.Accent
-	marker.BorderSizePixel = 0
-	marker.Parent = row
+	local marker = FlockoTheme.AddAccentBar(chip, "Bottom", 2, Colors.Accent)
 
-	local nameLbl = FlockoTheme.MakeLabel(row, "", Fonts.Mono, 11, Colors.TextMuted, Enum.TextXAlignment.Right)
-	nameLbl.Position = UDim2.fromOffset(0, 0)
-	nameLbl.Size = UDim2.new(1, -34, 1, 0)
-	nameLbl.TextStrokeTransparency = 0.5
+	local keyLbl = FlockoTheme.MakeLabel(chip, keyText, Fonts.Bold, 10, Colors.Accent)
+	keyLbl.Position = UDim2.fromOffset(5, 0)
+	keyLbl.Size = UDim2.fromOffset(14, 22)
 
-	local keyLbl = FlockoTheme.MakeLabel(row, keyText, Fonts.Mono, 11, Colors.TextMuted, Enum.TextXAlignment.Right)
-	keyLbl.Position = UDim2.new(1, -30, 0, 0)
-	keyLbl.Size = UDim2.fromOffset(24, 14)
-	keyLbl.TextStrokeTransparency = 0.5
+	local nameLbl = FlockoTheme.MakeLabel(chip, "", Fonts.Bold, 10, Colors.TextSecondary, Enum.TextXAlignment.Right)
+	nameLbl.Position = UDim2.fromOffset(18, 0)
+	nameLbl.Size = UDim2.new(1, -23, 1, -2)
+	nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
 	return {
-		Root = row,
+		Root = chip,
 		KeyLbl = keyLbl,
 		NameLbl = nameLbl,
 		Marker = marker,
 	}
 end
 
-rackRows[1] = makeRackRow(1, "[1]")
-rackRows[2] = makeRackRow(2, "[2]")
-rackRows[3] = makeRackRow(3, "[3]")
-rackRows[4] = makeRackRow(4, "[G]")
+rackRows[1] = makeRackRow(1, "1")
+rackRows[2] = makeRackRow(2, "2")
+rackRows[3] = makeRackRow(3, "3")
+rackRows[4] = makeRackRow(4, "G")
 
 local ammoPanel = Instance.new("Frame")
 ammoPanel.Name = "AmmoPanel"
 ammoPanel.AnchorPoint = Vector2.new(1, 1)
 ammoPanel.Position = UDim2.fromScale(1, 1)
-ammoPanel.Size = UDim2.fromOffset(286, 78)
+ammoPanel.Size = UDim2.fromOffset(316, 80)
 ammoPanel.BackgroundTransparency = 1
 ammoPanel.BorderSizePixel = 0
 ammoPanel.Parent = ammoGroup
 
-local ammoAccentBar = FlockoTheme.AddAccentBar(ammoPanel, "Right", 2, Colors.Accent)
+local ammoAccentBar = FlockoTheme.AddAccentBar(ammoPanel, "Right", 3, Colors.Accent)
 
 local weaponNameLabel = FlockoTheme.MakeLabel(
 	ammoPanel,
-	"M4A1 TACTICAL",
-	Fonts.Display,
-	18,
+	"M4A1",
+	Fonts.Bold,
+	13,
 	Colors.TextPrimary,
 	Enum.TextXAlignment.Right
 )
-weaponNameLabel.Position = UDim2.fromOffset(10, 2)
-weaponNameLabel.Size = UDim2.new(1, -84, 0, 22)
+weaponNameLabel.Position = UDim2.fromOffset(10, 4)
+weaponNameLabel.Size = UDim2.new(1, -78, 0, 18)
 weaponNameLabel.TextStrokeTransparency = 0.45
 
 local fireModeBadge = FlockoTheme.MakeLabel(
 	ammoPanel,
 	"AUTO",
-	Fonts.Mono,
+	Fonts.Bold,
 	11,
 	Colors.Accent,
 	Enum.TextXAlignment.Right
 )
-fireModeBadge.Position = UDim2.new(1, -70, 0, 6)
-fireModeBadge.Size = UDim2.fromOffset(58, 16)
+fireModeBadge.Position = UDim2.new(1, -64, 0, 5)
+fireModeBadge.Size = UDim2.fromOffset(50, 16)
 fireModeBadge.TextStrokeTransparency = 0.45
 
 local magAmmoLabel = FlockoTheme.MakeLabel(
 	ammoPanel,
 	"30",
 	Fonts.Display,
-	48,
+	50,
 	Colors.TextPrimary,
 	Enum.TextXAlignment.Right
 )
-magAmmoLabel.Position = UDim2.fromOffset(58, 20)
-magAmmoLabel.Size = UDim2.fromOffset(118, 46)
-magAmmoLabel.TextStrokeTransparency = 0.4
+magAmmoLabel.Position = UDim2.fromOffset(88, 20)
+magAmmoLabel.Size = UDim2.fromOffset(118, 48)
+magAmmoLabel.TextStrokeTransparency = 0.38
 
 local slashDivider = Instance.new("Frame")
-slashDivider.Position = UDim2.fromOffset(186, 33)
-slashDivider.Size = UDim2.fromOffset(1, 26)
-slashDivider.BackgroundColor3 = Colors.AccentSand
-slashDivider.BackgroundTransparency = 0.35
+slashDivider.Position = UDim2.fromOffset(216, 34)
+slashDivider.Size = UDim2.fromOffset(2, 26)
+slashDivider.BackgroundColor3 = Colors.Accent
+slashDivider.BackgroundTransparency = 0.25
 slashDivider.BorderSizePixel = 0
 slashDivider.Parent = ammoPanel
 
 local reserveAmmoLabel = FlockoTheme.MakeLabel(
 	ammoPanel,
 	"120",
-	Fonts.Mono,
-	20,
+	Fonts.Display,
+	26,
 	Colors.TextSecondary,
 	Enum.TextXAlignment.Left
 )
-reserveAmmoLabel.Position = UDim2.fromOffset(196, 34)
-reserveAmmoLabel.Size = UDim2.fromOffset(76, 26)
+reserveAmmoLabel.Position = UDim2.fromOffset(226, 32)
+reserveAmmoLabel.Size = UDim2.fromOffset(76, 30)
 reserveAmmoLabel.TextStrokeTransparency = 0.45
 
 local magBarBg = Instance.new("Frame")
-magBarBg.Position = UDim2.fromOffset(54, 70)
-magBarBg.Size = UDim2.new(1, -66, 0, 3)
+magBarBg.Position = UDim2.fromOffset(84, 72)
+magBarBg.Size = UDim2.new(1, -98, 0, 4)
 magBarBg.BackgroundColor3 = Colors.BgDark
 magBarBg.BackgroundTransparency = 0.45
 magBarBg.BorderSizePixel = 0
@@ -902,23 +894,22 @@ local function applySnapshotToHUD(snap: Snapshot): ()
 		return
 	end
 
-	-- Posture / Mouvement
+	-- Posture / Mouvement (affichée uniquement en action pour garder l'écran ultra-épuré)
 	if snap.IsSliding then
 		postureLabel.Text = "GLISSADE"
 		postureLabel.TextColor3 = Colors.Accent
-	elseif snap.AdsAlpha > 0.45 then
-		postureLabel.Text = "VISÉE"
-		postureLabel.TextColor3 = Colors.TextPrimary
 	elseif snap.IsSprinting then
 		postureLabel.Text = "SPRINT"
 		postureLabel.TextColor3 = Colors.TextPrimary
+	elseif isRegenerating then
+		postureLabel.Text = "RÉGÉN."
+		postureLabel.TextColor3 = Colors.HealthOk
 	else
-		postureLabel.Text = "DEBOUT"
-		postureLabel.TextColor3 = Colors.TextSecondary
+		postureLabel.Text = ""
 	end
 
 	-- Panneau arme & munitions
-	weaponNameLabel.Text = string.upper(stats.DisplayName)
+	weaponNameLabel.Text = upperFR(stats.DisplayName)
 	local isMelee = (stats.Category == "Melee")
 	fireModeBadge.Text = if isMelee
 		then "MÊLÉE"
