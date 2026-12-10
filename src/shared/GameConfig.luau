@@ -1,9 +1,9 @@
 --!strict
 
-export type GameMode = "TDM" | "FFA"
+export type GameMode = "TDM" | "FFA" | "ZOMBIES"
 export type BotDifficulty = "Recruit" | "Regular" | "Veteran"
 export type MatchPhase = "ModeSelect" | "Countdown" | "InProgress" | "MatchEnd"
-export type TeamId = "TaskForce" | "OpFor" | "FFA"
+export type TeamId = "TaskForce" | "OpFor" | "FFA" | "Zombie"
 
 export type ModeDefinition = {
 	Id: GameMode,
@@ -46,6 +46,9 @@ export type MatchStatePayload = {
 	Difficulty: BotDifficulty,
 	TotalCombatants: number,
 	CountdownRemaining: number,
+	ZombieWave: number,
+	ZombiesRemaining: number,
+	WaveIntermission: number,
 }
 
 export type ScoreboardEntry = {
@@ -103,6 +106,16 @@ local Modes: { [GameMode]: ModeDefinition } = {
 		DurationSeconds = 300,
 		RespawnDelay = 2.0,
 		DefaultCombatants = 8,
+	},
+	ZOMBIES = {
+		Id = "ZOMBIES",
+		DisplayName = "Mode Zombies (Survie)",
+		ShortName = "ZOMBIES",
+		Description = "Manches infinies, armes sur les murs. Chaque zombie tué devient Floko en Nike Tech !",
+		ScoreLimit = 999,
+		DurationSeconds = 0,
+		RespawnDelay = 4.0,
+		DefaultCombatants = 1,
 	},
 }
 
@@ -166,6 +179,14 @@ local Teams = {
 		Color = Color3.fromRGB(245, 198, 72),
 		TorsoColor = Color3.fromRGB(82, 88, 96),
 		AccentColor = Color3.fromRGB(255, 224, 130),
+	},
+	Zombie = {
+		Id = "Zombie" :: TeamId,
+		DisplayName = "INFECTÉS",
+		ShortName = "ZOMBIE",
+		Color = Color3.fromRGB(125, 214, 92),
+		TorsoColor = Color3.fromRGB(66, 78, 56),
+		AccentColor = Color3.fromRGB(168, 245, 120),
 	},
 }
 
@@ -305,6 +326,28 @@ local Sounds: { [string]: SoundPreset } = {
 		Volume = 0.7,
 		PlaybackSpeed = 1.25,
 	},
+	WallBuy = {
+		SoundId = "rbxasset://sounds/electronicpingshort.wav",
+		Volume = 0.65,
+		PlaybackSpeed = 1.45,
+	},
+	WaveStart = {
+		SoundId = "rbxasset://sounds/electronicpingshort.wav",
+		Volume = 0.7,
+		PlaybackSpeed = 0.75,
+	},
+	FlokoTransform = {
+		SoundId = "rbxasset://sounds/electronicpingshort.wav",
+		Volume = 0.45,
+		PlaybackSpeed = 1.65,
+		RollOffMaxDistance = 95,
+	},
+	ZombieSwipe = {
+		SoundId = "rbxasset://sounds/snap.wav",
+		Volume = 0.45,
+		PlaybackSpeed = 0.65,
+		RollOffMaxDistance = 65,
+	},
 }
 
 local GameConfig = {
@@ -321,6 +364,39 @@ local GameConfig = {
 		PointsPerKill = 100,
 		PointsHeadshotBonus = 50,
 		SpawnProtectionSeconds = 1.5,
+	},
+
+	Zombies = {
+		StartingPoints = 500,
+		HitPoints = 10,
+		KillPoints = 60,
+		HeadshotPoints = 100,
+		WaveClearBonus = 150,
+		BaseCount = 6,
+		CountPerWave = 4,
+		MaxConcurrentAlive = 14,
+		BaseHealth = 100,
+		HealthPerWave = 42,
+		BaseSpeed = 11.5,
+		SpeedPerWave = 0.65,
+		MaxSpeed = 20.5,
+		AttackDamage = 28,
+		AttackRange = 5.4,
+		AttackCooldown = 1.05,
+		IntermissionSeconds = 6,
+		KillXp = 45,
+		HeadshotXpBonus = 20,
+		WaveClearXp = 120,
+	},
+
+	WallBuys = {
+		{ WeaponId = "DEAGLE", Cost = 750, AmmoCost = 375 },
+		{ WeaponId = "MP5", Cost = 1000, AmmoCost = 500 },
+		{ WeaponId = "SPAS12", Cost = 1200, AmmoCost = 600 },
+		{ WeaponId = "AK47", Cost = 1500, AmmoCost = 750 },
+		{ WeaponId = "VECTOR", Cost = 1600, AmmoCost = 800 },
+		{ WeaponId = "SCARL", Cost = 1800, AmmoCost = 900 },
+		{ WeaponId = "INTERVENTION", Cost = 2200, AmmoCost = 1000 },
 	},
 
 	HealthRegen = {
@@ -351,7 +427,7 @@ local GameConfig = {
 }
 
 function GameConfig.GetMode(modeId: string): ModeDefinition?
-	if modeId == "TDM" or modeId == "FFA" then
+	if modeId == "TDM" or modeId == "FFA" or modeId == "ZOMBIES" then
 		return Modes[modeId]
 	end
 	return nil

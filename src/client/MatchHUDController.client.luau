@@ -46,6 +46,7 @@ local killFeedRemote = remotesFolder:WaitForChild("KillFeedUpdate") :: RemoteEve
 local startMatchRemote = remotesFolder:WaitForChild("StartMatchRequest") :: RemoteEvent
 local selectLoadoutRemote = remotesFolder:WaitForChild("SelectLoadout") :: RemoteEvent
 local progressionRemote = remotesFolder:WaitForChild("ProgressionUpdate") :: RemoteEvent
+local zombiePointsRemote = remotesFolder:WaitForChild("ZombiePointsUpdate") :: RemoteEvent
 
 for _, oldName in { "CoD_MatchHUD", "FlokoWar_MatchHUD", "FlockoWar_MatchHUD" } do
 	local existing = playerGui:FindFirstChild(oldName)
@@ -82,6 +83,7 @@ local scoreboardDirty = true
 local orbitAngle = 0
 local lastPingUpdateClock = 0
 local latestMatchXpEarned = 0
+local zombiePoints = GameConfig.Zombies.StartingPoints
 local currentProfile: ProgressionProfile = {
 	TotalXp = 0,
 	Level = 1,
@@ -145,7 +147,7 @@ local lobbyPanel = Instance.new("Frame")
 lobbyPanel.Name = "BriefingPanel"
 lobbyPanel.AnchorPoint = Vector2.new(0, 0.5)
 lobbyPanel.Position = UDim2.new(0, 46, 0.5, 0)
-lobbyPanel.Size = UDim2.fromOffset(476, 588)
+lobbyPanel.Size = UDim2.fromOffset(476, 626)
 lobbyPanel.BackgroundColor3 = Colors.BgDark
 lobbyPanel.BackgroundTransparency = 0.08
 lobbyPanel.BorderSizePixel = 0
@@ -268,7 +270,7 @@ local function createModeOption(modeId: GameMode, posY: number): ()
 	local btn = Instance.new("TextButton")
 	btn.Name = "Mode_" .. modeId
 	btn.Position = UDim2.fromOffset(24, posY)
-	btn.Size = UDim2.new(1, -48, 0, 62)
+	btn.Size = UDim2.new(1, -48, 0, 52)
 	btn.BackgroundColor3 = Colors.BgPanel
 	btn.AutoButtonColor = false
 	btn.Text = ""
@@ -278,28 +280,32 @@ local function createModeOption(modeId: GameMode, posY: number): ()
 	local bar = FlockoTheme.AddAccentBar(btn, "Left", 3, Colors.Border)
 	FlockoTheme.AddHairline(btn, UDim2.new(0, 0, 1, -1), UDim2.new(1, 0, 0, 1), Colors.Border, 0.35)
 
-	local tag = FlockoTheme.MakeLabel(btn, def.ShortName, Fonts.Mono, 11, Colors.Accent)
-	tag.Position = UDim2.fromOffset(14, 7)
-	tag.Size = UDim2.fromOffset(60, 14)
+	local tag = FlockoTheme.MakeLabel(btn, def.ShortName, Fonts.Mono, 10, Colors.Accent)
+	tag.Position = UDim2.fromOffset(14, 5)
+	tag.Size = UDim2.fromOffset(70, 13)
 
+	local limitText = if modeId == "ZOMBIES"
+		then "SURVIE // MANCHES"
+		else string.format("%d ÉLIM. / %d MIN", def.ScoreLimit, math.floor(def.DurationSeconds / 60))
 	local limitLbl = FlockoTheme.MakeLabel(
 		btn,
-		string.format("%d ÉLIM. / %d MIN", def.ScoreLimit, math.floor(def.DurationSeconds / 60)),
+		limitText,
 		Fonts.Mono,
 		10,
 		Colors.TextMuted,
 		Enum.TextXAlignment.Right
 	)
-	limitLbl.Position = UDim2.new(1, -154, 0, 7)
-	limitLbl.Size = UDim2.fromOffset(140, 14)
+	limitLbl.Position = UDim2.new(1, -154, 0, 5)
+	limitLbl.Size = UDim2.fromOffset(140, 13)
 
-	local title = FlockoTheme.MakeLabel(btn, string.upper(def.DisplayName), Fonts.Display, 20, Colors.TextPrimary)
-	title.Position = UDim2.fromOffset(14, 21)
-	title.Size = UDim2.new(1, -28, 0, 22)
+	local title = FlockoTheme.MakeLabel(btn, string.upper(def.DisplayName), Fonts.Display, 18, Colors.TextPrimary)
+	title.Position = UDim2.fromOffset(14, 17)
+	title.Size = UDim2.new(1, -28, 0, 20)
 
 	local desc = FlockoTheme.MakeLabel(btn, def.Description, Fonts.Mono, 10, Colors.TextSecondary)
-	desc.Position = UDim2.fromOffset(14, 43)
-	desc.Size = UDim2.new(1, -28, 0, 14)
+	desc.Position = UDim2.fromOffset(14, 36)
+	desc.Size = UDim2.new(1, -28, 0, 13)
+	desc.TextTruncate = Enum.TextTruncate.AtEnd
 
 	modeButtons[modeId] = { Btn = btn, Bar = bar, Tag = tag, Title = title }
 
@@ -311,12 +317,13 @@ local function createModeOption(modeId: GameMode, posY: number): ()
 	end)
 end
 
-createModeOption("TDM", 120)
-createModeOption("FFA", 188)
+createModeOption("TDM", 118)
+createModeOption("FFA", 174)
+createModeOption("ZOMBIES", 230)
 
 -- Section Effectif
 local countSecLbl = FlockoTheme.MakeLabel(lobbyPanel, "02 / EFFECTIF ARÈNE (JOUEURS + BOTS)", Fonts.Mono, 11, Colors.TextSecondary)
-countSecLbl.Position = UDim2.fromOffset(24, 262)
+countSecLbl.Position = UDim2.fromOffset(24, 294)
 countSecLbl.Size = UDim2.new(1, -48, 0, 16)
 
 type ChoiceButtonRef = {
@@ -331,7 +338,7 @@ local countWidth = math.floor((428 - countGap * (totalOptions - 1)) / totalOptio
 
 for idx, countVal in GameConfig.CombatantOptions do
 	local btn = Instance.new("TextButton")
-	btn.Position = UDim2.fromOffset(24 + (idx - 1) * (countWidth + countGap), 282)
+	btn.Position = UDim2.fromOffset(24 + (idx - 1) * (countWidth + countGap), 314)
 	btn.Size = UDim2.fromOffset(countWidth, 36)
 	btn.BackgroundColor3 = Colors.BgPanel
 	btn.Font = Fonts.Display
@@ -346,6 +353,9 @@ for idx, countVal in GameConfig.CombatantOptions do
 	countButtons[countVal] = { Btn = btn, Bar = bar }
 
 	btn.MouseButton1Click:Connect(function()
+		if selectedMode == "ZOMBIES" then
+			return
+		end
 		selectedCombatants = countVal
 		AudioManager.Play2D("Equip")
 		refreshLobbyVisuals()
@@ -354,7 +364,7 @@ end
 
 -- Section Difficulté Bots
 local diffSecLbl = FlockoTheme.MakeLabel(lobbyPanel, "03 / NIVEAU DES BOTS", Fonts.Mono, 11, Colors.TextSecondary)
-diffSecLbl.Position = UDim2.fromOffset(24, 330)
+diffSecLbl.Position = UDim2.fromOffset(24, 362)
 diffSecLbl.Size = UDim2.new(1, -48, 0, 16)
 
 local diffOrder: { BotDifficulty } = { "Recruit", "Regular", "Veteran" }
@@ -365,7 +375,7 @@ local diffWidth = math.floor((428 - diffGap * 2) / 3)
 for idx, diffId in diffOrder do
 	local def = GameConfig.Difficulties[diffId]
 	local btn = Instance.new("TextButton")
-	btn.Position = UDim2.fromOffset(24 + (idx - 1) * (diffWidth + diffGap), 350)
+	btn.Position = UDim2.fromOffset(24 + (idx - 1) * (diffWidth + diffGap), 382)
 	btn.Size = UDim2.fromOffset(diffWidth, 36)
 	btn.BackgroundColor3 = Colors.BgPanel
 	btn.Font = Fonts.Mono
@@ -380,6 +390,9 @@ for idx, diffId in diffOrder do
 	diffButtons[diffId] = { Btn = btn, Bar = bar }
 
 	btn.MouseButton1Click:Connect(function()
+		if selectedMode == "ZOMBIES" then
+			return
+		end
 		selectedDifficulty = diffId
 		AudioManager.Play2D("Equip")
 		refreshLobbyVisuals()
@@ -388,7 +401,7 @@ end
 
 -- Encart Classe Active dans le briefing
 local classSummaryBox = Instance.new("Frame")
-classSummaryBox.Position = UDim2.fromOffset(24, 400)
+classSummaryBox.Position = UDim2.fromOffset(24, 432)
 classSummaryBox.Size = UDim2.new(1, -48, 0, 50)
 classSummaryBox.BackgroundColor3 = Colors.BgPanel
 classSummaryBox.BorderSizePixel = 0
@@ -405,23 +418,23 @@ classSummaryText.Size = UDim2.new(1, -24, 0, 20)
 classSummaryText.TextTruncate = Enum.TextTruncate.AtEnd
 
 -- Contrôles rapides dans le briefing
-FlockoTheme.AddHairline(lobbyPanel, UDim2.fromOffset(24, 464), UDim2.new(1, -48, 0, 1), Colors.Border, 0.35)
+FlockoTheme.AddHairline(lobbyPanel, UDim2.fromOffset(24, 496), UDim2.new(1, -48, 0, 1), Colors.Border, 0.35)
 local controlsNote = FlockoTheme.MakeLabel(
 	lobbyPanel,
-	"SHIFT SPRINT/SOUFFLE | C/CTRL SLIDE | G GRENADE | M ARSENAL | TAB SCORES",
+	"SHIFT SPRINT | C SLIDE | G GRENADE | E MUR ZOMBIE | M ARSENAL | TAB SCORES",
 	Fonts.Mono,
 	10,
 	Colors.TextMuted,
 	Enum.TextXAlignment.Center
 )
-controlsNote.Position = UDim2.fromOffset(16, 474)
+controlsNote.Position = UDim2.fromOffset(16, 506)
 controlsNote.Size = UDim2.new(1, -32, 0, 16)
 
 -- Bouton Déployer
 local launchBtn = Instance.new("TextButton")
 launchBtn.Name = "LaunchMatchButton"
-launchBtn.Position = UDim2.fromOffset(24, 506)
-launchBtn.Size = UDim2.new(1, -48, 0, 54)
+launchBtn.Position = UDim2.fromOffset(24, 540)
+launchBtn.Size = UDim2.new(1, -48, 0, 56)
 launchBtn.BackgroundColor3 = Colors.Accent
 launchBtn.Font = Fonts.Display
 launchBtn.TextSize = 24
@@ -449,6 +462,14 @@ launchBtn.MouseButton1Click:Connect(function()
 end)
 
 refreshLobbyVisuals = function(): ()
+	local isZombies = (selectedMode == "ZOMBIES")
+	countSecLbl.Text = if isZombies
+		then "02 / COOPÉRATIF SURVIE (DÉSACTIVÉ EN ZOMBIES)"
+		else "02 / EFFECTIF ARÈNE (JOUEURS + BOTS)"
+	diffSecLbl.Text = if isZombies
+		then "03 / MANCHES INFINIES + ARMES MURALES [E]"
+		else "03 / NIVEAU DES BOTS"
+
 	for modeId, item in modeButtons do
 		local active = (selectedMode == modeId)
 		item.Btn.BackgroundColor3 = if active then Colors.BgElevated else Colors.BgPanel
@@ -458,16 +479,18 @@ refreshLobbyVisuals = function(): ()
 	end
 
 	for countVal, item in countButtons do
-		local active = (selectedCombatants == countVal)
+		local active = (not isZombies) and (selectedCombatants == countVal)
 		item.Btn.BackgroundColor3 = if active then Colors.BgElevated else Colors.BgPanel
-		item.Btn.TextColor3 = if active then Colors.Accent else Colors.TextSecondary
+		item.Btn.BackgroundTransparency = if isZombies then 0.55 else 0
+		item.Btn.TextColor3 = if isZombies then Colors.TextMuted elseif active then Colors.Accent else Colors.TextSecondary
 		item.Bar.BackgroundColor3 = if active then Colors.Accent else Colors.Border
 	end
 
 	for diffId, item in diffButtons do
-		local active = (selectedDifficulty == diffId)
+		local active = (not isZombies) and (selectedDifficulty == diffId)
 		item.Btn.BackgroundColor3 = if active then Colors.BgElevated else Colors.BgPanel
-		item.Btn.TextColor3 = if active then Colors.Accent else Colors.TextSecondary
+		item.Btn.BackgroundTransparency = if isZombies then 0.55 else 0
+		item.Btn.TextColor3 = if isZombies then Colors.TextMuted elseif active then Colors.Accent else Colors.TextSecondary
 		item.Bar.BackgroundColor3 = if active then Colors.Accent else Colors.Border
 	end
 end
@@ -1542,7 +1565,11 @@ local function renderScoreboard(): ()
 
 	local modeDef = GameConfig.Modes[state.Mode]
 	sbBrandLabel.Text = string.format("%s // %s", FlockoTheme.GameTitle, string.upper(modeDef.DisplayName))
-	sbCenterMeta.Text = string.format("%s  |  LIMITE %d ÉLIM.", formatClock(state.TimeRemaining), state.ScoreLimit)
+	if state.Mode == "ZOMBIES" then
+		sbCenterMeta.Text = string.format("MANCHE %d  |  ZOMBIES RESTANTS : %d", math.max(1, state.ZombieWave), state.ZombiesRemaining)
+	else
+		sbCenterMeta.Text = string.format("%s  |  LIMITE %d ÉLIM.", formatClock(state.TimeRemaining), state.ScoreLimit)
+	end
 
 	local isTdm = (state.Mode == "TDM")
 	tdmBody.Visible = isTdm
@@ -1665,7 +1692,8 @@ local function updateVisibilityAndHUD(state: MatchStatePayload): ()
 		setArsenalOpen(false)
 	end
 
-	countdownBanner.Visible = (phase == "Countdown")
+	local showIntermission = (state.Mode == "ZOMBIES" and phase == "InProgress" and state.WaveIntermission > 0)
+	countdownBanner.Visible = (phase == "Countdown") or showIntermission
 	scoreBar.Visible = (phase == "InProgress" or phase == "Countdown") and not isArsenalOpen
 	matchEndBanner.Visible = (phase == "MatchEnd")
 
@@ -1681,12 +1709,17 @@ local function updateVisibilityAndHUD(state: MatchStatePayload): ()
 
 	if phase == "Countdown" then
 		local modeDef = GameConfig.Modes[state.Mode]
+		countdownTag.Text = "FLOCKO WAR // DÉPLOIEMENT"
 		countdownModeLabel.Text = string.upper(modeDef.DisplayName)
 		countdownNumberLabel.Text = tostring(math.max(1, state.CountdownRemaining))
 		if state.CountdownRemaining ~= lastCountdownSeen and state.CountdownRemaining > 0 then
 			lastCountdownSeen = state.CountdownRemaining
 			AudioManager.Play2D("CountdownTick")
 		end
+	elseif showIntermission then
+		countdownTag.Text = string.format("MANCHE %d SURVÉCUE (+%d PTS)", state.ZombieWave, GameConfig.Zombies.WaveClearBonus)
+		countdownModeLabel.Text = "PROCHAINE MANCHE DANS"
+		countdownNumberLabel.Text = tostring(state.WaveIntermission)
 	elseif phase == "InProgress" and lastCountdownSeen ~= -1 then
 		lastCountdownSeen = -1
 		AudioManager.Play2D("MatchStart")
@@ -1694,9 +1727,30 @@ local function updateVisibilityAndHUD(state: MatchStatePayload): ()
 
 	local modeDef = GameConfig.Modes[state.Mode]
 	topRowMode.Text = string.format("%s // %s", FlockoTheme.GameTitle, modeDef.ShortName)
-	scoreFooterLabel.Text = string.format("[TAB] SCORES | [M] ARSENAL | LIMITE %d", state.ScoreLimit)
-	timerLabel.Text = formatClock(state.TimeRemaining)
-	timerLabel.TextColor3 = if state.TimeRemaining <= 30 then Colors.Danger else Colors.TextPrimary
+	if state.Mode == "ZOMBIES" then
+		scoreFooterLabel.Text = "[E] ARME MURALE | [M] ARSENAL | [TAB] SCORES"
+		timerLabel.Text = formatClock(state.TimeRemaining)
+		timerLabel.TextColor3 = Colors.TextPrimary
+
+		local waveNum = math.max(1, state.ZombieWave)
+		local waveTotal = GameConfig.Zombies.BaseCount + (waveNum - 1) * GameConfig.Zombies.CountPerWave
+		scoreBarAccent.BackgroundColor3 = Colors.HealthOk
+		allyRowLabel.Text = "MANCHE"
+		allyRowLabel.TextColor3 = Colors.HealthOk
+		allyBarFill.BackgroundColor3 = Colors.HealthOk
+		allyScoreLabel.Text = tostring(waveNum)
+		allyBarFill.Size = UDim2.fromScale(math.clamp(state.ZombiesRemaining / math.max(1, waveTotal), 0, 1), 1)
+
+		enemyRowLabel.Text = "POINTS"
+		enemyRowLabel.TextColor3 = Colors.Accent
+		enemyBarFill.BackgroundColor3 = Colors.Accent
+		enemyScoreLabel.Text = tostring(zombiePoints)
+		enemyBarFill.Size = UDim2.fromScale(math.clamp(zombiePoints / 2200, 0.05, 1), 1)
+	else
+		scoreFooterLabel.Text = string.format("[TAB] SCORES | [M] ARSENAL | LIMITE %d", state.ScoreLimit)
+		timerLabel.Text = formatClock(state.TimeRemaining)
+		timerLabel.TextColor3 = if state.TimeRemaining <= 30 then Colors.Danger else Colors.TextPrimary
+	end
 
 	if state.Mode == "TDM" then
 		local myTeam = getLocalTeam()
@@ -1717,7 +1771,7 @@ local function updateVisibilityAndHUD(state: MatchStatePayload): ()
 		enemyScoreLabel.Text = tostring(enemyScore)
 		allyBarFill.Size = UDim2.fromScale(math.clamp(allyScore / math.max(1, state.ScoreLimit), 0, 1), 1)
 		enemyBarFill.Size = UDim2.fromScale(math.clamp(enemyScore / math.max(1, state.ScoreLimit), 0, 1), 1)
-	else
+	elseif state.Mode == "FFA" then
 		local myKills = 0
 		local myId = "player_" .. tostring(localPlayer.UserId)
 		for _, entry in latestScoreboard do
@@ -1830,6 +1884,53 @@ progressionRemote.OnClientEvent:Connect(function(rawPayload: unknown)
 	end
 	if latestMatchState ~= nil and latestMatchState.Phase == "MatchEnd" then
 		updateVisibilityAndHUD(latestMatchState)
+	end
+end)
+
+zombiePointsRemote.OnClientEvent:Connect(function(rawPayload: unknown)
+	if typeof(rawPayload) ~= "table" then
+		return
+	end
+	local payload = rawPayload :: { Points: number?, Delta: number?, Reason: string? }
+	if typeof(payload.Points) == "number" then
+		zombiePoints = payload.Points
+		if latestMatchState ~= nil then
+			updateVisibilityAndHUD(latestMatchState)
+		end
+	end
+	if typeof(payload.Delta) == "number" and payload.Delta ~= 0 then
+		local sign = if payload.Delta > 0 then "+" else ""
+		local color = if payload.Delta > 0 then Colors.Accent else Colors.HealthOk
+		local deltaLbl = FlockoTheme.MakeLabel(
+			scoreBar,
+			string.format("%s%d PTS (%s)", sign, payload.Delta, tostring(payload.Reason or "")),
+			Fonts.Mono,
+			11,
+			color
+		)
+		deltaLbl.Position = UDim2.new(1, 10, 0, 48)
+		deltaLbl.Size = UDim2.fromOffset(180, 18)
+		task.delay(1.1, function()
+			if deltaLbl.Parent == nil then
+				return
+			end
+			local tw = TweenService:Create(deltaLbl, TweenInfo.new(0.25), { TextTransparency = 1 })
+			tw:Play()
+			tw.Completed:Once(function()
+				if deltaLbl.Parent ~= nil then
+					deltaLbl:Destroy()
+				end
+			end)
+		end)
+	elseif payload.Reason == "POINTS INSUFFISANTS" then
+		local warnLbl = FlockoTheme.MakeLabel(scoreBar, "POINTS INSUFFISANTS", Fonts.Mono, 11, Colors.Danger)
+		warnLbl.Position = UDim2.new(1, 10, 0, 48)
+		warnLbl.Size = UDim2.fromOffset(180, 18)
+		task.delay(1.2, function()
+			if warnLbl.Parent ~= nil then
+				warnLbl:Destroy()
+			end
+		end)
 	end
 end)
 

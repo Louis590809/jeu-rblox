@@ -4,6 +4,7 @@ local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local ProgressionConfig = require(ReplicatedStorage.Shared.ProgressionConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 
@@ -292,6 +293,26 @@ function ProgressionService.RecordKill(player: Player, weaponId: string, isHeads
 	end
 
 	ProgressionService.AwardXp(player, xp, table.concat(reasonParts, " • "))
+end
+
+function ProgressionService.RecordZombieKill(player: Player, weaponId: string, isHeadshot: boolean): ()
+	local record = recordsByPlayer[player]
+	if record == nil then
+		record = makeFreshRecord()
+		recordsByPlayer[player] = record
+	end
+
+	record.TotalKills += 1
+	if isHeadshot then
+		record.TotalHeadshots += 1
+	end
+	record.WeaponKills[weaponId] = (record.WeaponKills[weaponId] or 0) + 1
+	dirtyPlayers[player] = true
+
+	local zCfg = GameConfig.Zombies
+	local xp = zCfg.KillXp + (if isHeadshot then zCfg.HeadshotXpBonus else 0)
+	local reason = if isHeadshot then "ZOMBIE • TIR TÊTE" else "ZOMBIE ÉLIMINÉ"
+	ProgressionService.AwardXp(player, xp, reason)
 end
 
 function ProgressionService.RecordDeath(player: Player): ()

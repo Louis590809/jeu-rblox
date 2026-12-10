@@ -13,6 +13,8 @@ local GrenadeServer = require(script.Parent.GrenadeServer)
 local MatchRegistry = require(script.Parent.MatchRegistry)
 local ProgressionService = require(script.Parent.ProgressionService)
 local SpawnManager = require(script.Parent.SpawnManager)
+local WallBuyManager = require(script.Parent.WallBuyManager)
+local ZombieManager = require(script.Parent.ZombieManager)
 
 type GameMode = GameConfig.GameMode
 type BotDifficulty = GameConfig.BotDifficulty
@@ -66,9 +68,17 @@ local taskForceTeamObj = ensureTeamInstance("TaskForce", BrickColor.new("Bright 
 local opForTeamObj = ensureTeamInstance("OpFor", BrickColor.new("Bright red"))
 
 local arenaData = ArenaBuilder.EnsureArena()
-SpawnManager.Init(arenaData.SpawnsFolder, BotManager.GetAliveModels)
+SpawnManager.Init(arenaData.SpawnsFolder, function()
+	if MatchRegistry.Mode == "ZOMBIES" then
+		return ZombieManager.GetAliveModels()
+	end
+	return BotManager.GetAliveModels()
+end)
 BotManager.Init(arenaData.PatrolPoints, bulletFXRemote)
-GrenadeServer.RegisterFlashHandler(BotManager.ApplyFlashbang)
+GrenadeServer.RegisterFlashHandler(function(pos: Vector3, radius: number, duration: number)
+	BotManager.ApplyFlashbang(pos, radius, duration)
+	ZombieManager.ApplyFlashbang(pos, radius, duration)
+end)
 
 local matchToken = 0
 local playerConnections: { [Player]: { RBXScriptConnection } } = {}
@@ -125,6 +135,9 @@ local function buildMatchStatePayload(): MatchStatePayload
 		Difficulty = MatchRegistry.Difficulty,
 		TotalCombatants = MatchRegistry.TotalCombatants,
 		CountdownRemaining = MatchRegistry.CountdownRemaining,
+		ZombieWave = MatchRegistry.ZombieWave,
+		ZombiesRemaining = MatchRegistry.ZombiesRemaining,
+		WaveIntermission = MatchRegistry.WaveIntermission,
 	}
 end
 
@@ -154,7 +167,7 @@ local function broadcastScoreboard(): ()
 end
 
 local function applyPlayerTeamObject(player: Player, teamId: TeamId): ()
-	if MatchRegistry.Mode == "TDM" then
+	if MatchRegistry.Mode == "TDM" or MatchRegistry.Mode == "ZOMBIES" then
 		player.Neutral = false
 		if teamId == "TaskForce" then
 			player.Team = taskForceTeamObj
@@ -250,12 +263,14 @@ local function endMatch(winnerText: string, winnerTeam: TeamId): ()
 		if entry ~= nil then
 			local won = if MatchRegistry.Mode == "TDM"
 				then (entry.Team == winnerTeam)
+				elseif MatchRegistry.Mode == "ZOMBIES" then (MatchRegistry.ZombieWave >= 5)
 				else (mvpId == pId and mvpKills > 0)
 			local isMvp = (mvpId == pId and mvpKills > 0)
 			ProgressionService.RecordMatchEnd(player, won, isMvp)
 		end
 	end
 
+	ZombieManager.ClearAll()
 	broadcastMatchState()
 	broadcastScoreboard()
 
@@ -265,8 +280,11 @@ local function endMatch(winnerText: string, winnerTeam: TeamId): ()
 		end
 
 		BotManager.ClearAllBots()
+		ZombieManager.ClearAll()
+		WallBuyManager.ClearWallBuys()
 		GrenadeServer.ClearAll()
 		for _, player in Players:GetPlayers() do
+			MatchRegistry.ClearZombiePointsForPlayer(player)
 			if player.Character ~= nil then
 				player.Character:Destroy()
 				player.Character = nil
@@ -278,6 +296,9 @@ local function endMatch(winnerText: string, winnerTeam: TeamId): ()
 		table.clear(MatchRegistry.Participants)
 		MatchRegistry.TeamScores.TaskForce = 0
 		MatchRegistry.TeamScores.OpFor = 0
+		MatchRegistry.ZombieWave = 0
+		MatchRegistry.ZombiesRemaining = 0
+		MatchRegistry.WaveIntermission = 0
 		MatchRegistry.Phase = "ModeSelect"
 		MatchRegistry.WinnerText = ""
 		MatchRegistry.MvpName = ""
@@ -360,6 +381,9 @@ local function startMatch(mode: GameMode, totalCombatants: number, difficulty: B
 	MatchRegistry.WinnerTeam = "FFA"
 	MatchRegistry.MvpName = ""
 	MatchRegistry.MvpKills = 0
+	MatchRegistry.ZombieWave = 0
+	MatchRegistry.ZombiesRemaining = 0
+	MatchRegistry.WaveIntermission = 0
 	table.clear(MatchRegistry.Participants)
 	ProgressionService.ResetMatchCounters()
 
@@ -370,13 +394,14 @@ local function startMatch(mode: GameMode, totalCombatants: number, difficulty: B
 	for idx, player in humanPlayers do
 		local teamId: TeamId
 		if mode == "TDM" then
-			-- Le premier joueur est placé en Task Force pour un repère intuitif, puis équilibrage
 			teamId = if (idx % 2 == 1) then "TaskForce" else "OpFor"
 			if teamId == "TaskForce" then
 				tfCount += 1
 			else
 				opCount += 1
 			end
+		elseif mode == "ZOMBIES" then
+			teamId = "TaskForce"
 		else
 			teamId = "FFA"
 		end
@@ -396,57 +421,68 @@ local function startMatch(mode: GameMode, totalCombatants: number, difficulty: B
 		}
 	end
 
-	local botCount = math.max(1, MatchRegistry.TotalCombatants - #humanPlayers)
-	local botSpecs: { BotManager.BotSpec } = {}
+	if mode == "ZOMBIES" then
+		BotManager.ClearAllBots()
+		ZombieManager.ClearAll()
+		WallBuyManager.SpawnWallBuys()
+		MatchRegistry.ResetAllZombiePoints()
+	else
+		WallBuyManager.ClearWallBuys()
+		ZombieManager.ClearAll()
 
-	for i = 1, botCount do
-		local botTeam: TeamId = "FFA"
-		if mode == "TDM" then
-			if tfCount < opCount then
-				botTeam = "TaskForce"
-				tfCount += 1
-			elseif opCount < tfCount then
-				botTeam = "OpFor"
-				opCount += 1
-			elseif (i % 2 == 1) then
-				botTeam = "OpFor"
-				opCount += 1
-			else
-				botTeam = "TaskForce"
-				tfCount += 1
+		local botCount = math.max(1, MatchRegistry.TotalCombatants - #humanPlayers)
+		local botSpecs: { BotManager.BotSpec } = {}
+
+		for i = 1, botCount do
+			local botTeam: TeamId = "FFA"
+			if mode == "TDM" then
+				if tfCount < opCount then
+					botTeam = "TaskForce"
+					tfCount += 1
+				elseif opCount < tfCount then
+					botTeam = "OpFor"
+					opCount += 1
+				elseif (i % 2 == 1) then
+					botTeam = "OpFor"
+					opCount += 1
+				else
+					botTeam = "TaskForce"
+					tfCount += 1
+				end
 			end
+
+			local botName = GameConfig.BotNames[((i - 1) % #GameConfig.BotNames) + 1]
+			if i > #GameConfig.BotNames then
+				botName = botName .. " " .. tostring(i)
+			end
+
+			local botId = "bot_" .. tostring(i)
+			local weaponId = pickBotWeapon(i)
+
+			table.insert(botSpecs, {
+				Id = botId,
+				Name = botName,
+				Team = botTeam,
+				WeaponId = weaponId,
+			})
+
+			MatchRegistry.Participants[botId] = {
+				Id = botId,
+				Name = botName,
+				Team = botTeam,
+				IsBot = true,
+				IsAlive = true,
+				Level = 1 + ((i * 3) % 24),
+				Kills = 0,
+				Deaths = 0,
+				Score = 0,
+				Streak = 0,
+			}
 		end
 
-		local botName = GameConfig.BotNames[((i - 1) % #GameConfig.BotNames) + 1]
-		if i > #GameConfig.BotNames then
-			botName = botName .. " " .. tostring(i)
-		end
-
-		local botId = "bot_" .. tostring(i)
-		local weaponId = pickBotWeapon(i)
-
-		table.insert(botSpecs, {
-			Id = botId,
-			Name = botName,
-			Team = botTeam,
-			WeaponId = weaponId,
-		})
-
-		MatchRegistry.Participants[botId] = {
-			Id = botId,
-			Name = botName,
-			Team = botTeam,
-			IsBot = true,
-			IsAlive = true,
-			Level = 1 + ((i * 3) % 24),
-			Kills = 0,
-			Deaths = 0,
-			Score = 0,
-			Streak = 0,
-		}
+		BotManager.SpawnBots(botSpecs)
 	end
 
-	BotManager.SpawnBots(botSpecs)
 	for _, player in humanPlayers do
 		local entry = MatchRegistry.Participants[getParticipantId(player)]
 		local teamId: TeamId = if entry ~= nil then entry.Team else "FFA"
@@ -472,6 +508,9 @@ local function startMatch(mode: GameMode, totalCombatants: number, difficulty: B
 
 		MatchRegistry.CountdownRemaining = 0
 		MatchRegistry.Phase = "InProgress"
+		if mode == "ZOMBIES" then
+			ZombieManager.StartWave(1)
+		end
 		broadcastMatchState()
 
 		local lastTick = os.clock()
@@ -481,10 +520,14 @@ local function startMatch(mode: GameMode, totalCombatants: number, difficulty: B
 			local dt = now - lastTick
 			lastTick = now
 
-			MatchRegistry.TimeRemaining = math.max(0, MatchRegistry.TimeRemaining - dt)
-			if MatchRegistry.TimeRemaining <= 0 then
-				finalizeTimeoutWinner()
-				break
+			if mode == "ZOMBIES" then
+				MatchRegistry.TimeRemaining += dt
+			else
+				MatchRegistry.TimeRemaining = math.max(0, MatchRegistry.TimeRemaining - dt)
+				if MatchRegistry.TimeRemaining <= 0 then
+					finalizeTimeoutWinner()
+					break
+				end
 			end
 
 			if (now - lastBroadcast) >= 0.5 then
@@ -497,7 +540,60 @@ local function startMatch(mode: GameMode, totalCombatants: number, difficulty: B
 	end)
 end
 
--- Attribution centralisée des éliminations (joueurs + bots)
+-- Gestion des manches Zombies & Points d'impact
+ZombieManager.Init(grenadeFXRemote, function(clearedWave: number)
+	local capturedToken = matchToken
+	if MatchRegistry.Phase ~= "InProgress" or MatchRegistry.Mode ~= "ZOMBIES" then
+		return
+	end
+
+	-- Récompense de fin de manche + réanimation des coéquipiers éliminés
+	for _, player in Players:GetPlayers() do
+		MatchRegistry.AddZombiePoints(player, GameConfig.Zombies.WaveClearBonus, "MANCHE " .. tostring(clearedWave))
+		ProgressionService.AwardXp(player, GameConfig.Zombies.WaveClearXp, "MANCHE " .. tostring(clearedWave) .. " SURVÉCUE")
+
+		local char = player.Character
+		local hum = if char ~= nil then char:FindFirstChildOfClass("Humanoid") else nil
+		if char == nil or hum == nil or hum.Health <= 0 then
+			task.spawn(spawnPlayerCharacter, player, "TaskForce", capturedToken)
+		end
+	end
+
+	for sec = GameConfig.Zombies.IntermissionSeconds, 1, -1 do
+		if capturedToken ~= matchToken or MatchRegistry.Phase ~= "InProgress" then
+			return
+		end
+		MatchRegistry.WaveIntermission = sec
+		broadcastMatchState()
+		task.wait(1)
+	end
+
+	if capturedToken ~= matchToken or MatchRegistry.Phase ~= "InProgress" then
+		return
+	end
+	MatchRegistry.WaveIntermission = 0
+	ZombieManager.StartWave(clearedWave + 1)
+	broadcastMatchState()
+end)
+
+MatchRegistry.OnHit(function(event)
+	if MatchRegistry.Phase ~= "InProgress" or MatchRegistry.Mode ~= "ZOMBIES" then
+		return
+	end
+	if event.AttackerModel == nil or event.WasEliminated then
+		return
+	end
+	if MatchRegistry.GetTeamFromModel(event.VictimModel) ~= "Zombie" then
+		return
+	end
+	local attackerId = MatchRegistry.GetParticipantIdFromModel(event.AttackerModel)
+	local attackerPlayer = findPlayerFromParticipantId(attackerId)
+	if attackerPlayer ~= nil then
+		MatchRegistry.AddZombiePoints(attackerPlayer, GameConfig.Zombies.HitPoints, "IMPACT")
+	end
+end)
+
+-- Attribution centralisée des éliminations (joueurs + bots + zombies)
 MatchRegistry.OnElimination(function(event)
 	if MatchRegistry.Phase ~= "InProgress" then
 		return
@@ -514,7 +610,13 @@ MatchRegistry.OnElimination(function(event)
 
 			local killerPlayer = findPlayerFromParticipantId(event.KillerId)
 			if killerPlayer ~= nil then
-				ProgressionService.RecordKill(killerPlayer, event.WeaponId, event.IsHeadshot, killerEntry.Streak)
+				if MatchRegistry.Mode == "ZOMBIES" and event.VictimTeam == "Zombie" then
+					local zPts = if event.IsHeadshot then GameConfig.Zombies.HeadshotPoints else GameConfig.Zombies.KillPoints
+					MatchRegistry.AddZombiePoints(killerPlayer, zPts, if event.IsHeadshot then "TIR TÊTE" else "ZOMBIE -> FLOKO")
+					ProgressionService.RecordZombieKill(killerPlayer, event.WeaponId, event.IsHeadshot)
+				else
+					ProgressionService.RecordKill(killerPlayer, event.WeaponId, event.IsHeadshot, killerEntry.Streak)
+				end
 				killerEntry.Level = ProgressionService.GetPlayerLevel(killerPlayer)
 			end
 		end
@@ -542,10 +644,14 @@ MatchRegistry.OnElimination(function(event)
 		end
 	end
 
+	local feedVictimName = if (MatchRegistry.Mode == "ZOMBIES" and event.VictimTeam == "Zombie")
+		then "ZOMBIE -> FLOKO"
+		else event.VictimName
+
 	local feedPayload: KillFeedPayload = {
 		KillerName = event.KillerName,
 		KillerTeam = event.KillerTeam,
-		VictimName = event.VictimName,
+		VictimName = feedVictimName,
 		VictimTeam = event.VictimTeam,
 		WeaponId = event.WeaponId,
 		IsHeadshot = event.IsHeadshot,
@@ -553,7 +659,9 @@ MatchRegistry.OnElimination(function(event)
 	killFeedRemote:FireAllClients(feedPayload)
 	broadcastScoreboard()
 	broadcastMatchState()
-	checkWinConditions()
+	if MatchRegistry.Mode ~= "ZOMBIES" then
+		checkWinConditions()
+	end
 end)
 
 -- Régénération automatique de la santé façon CoD (joueurs et bots)
@@ -614,6 +722,23 @@ local function bindPlayer(player: Player): ()
 						return
 					end
 
+					if MatchRegistry.Mode == "ZOMBIES" then
+						-- En Zombies : Game Over si plus aucun survivant humain n'est debout
+						local anySurvivorAlive = false
+						for _, plr in Players:GetPlayers() do
+							local c = plr.Character
+							local h = if c ~= nil then c:FindFirstChildOfClass("Humanoid") else nil
+							if h ~= nil and h.Health > 0 then
+								anySurvivorAlive = true
+								break
+							end
+						end
+						if not anySurvivorAlive then
+							endMatch("GAME OVER — MANCHE " .. tostring(math.max(1, MatchRegistry.ZombieWave)), "Zombie")
+							return
+						end
+					end
+
 					local respawnDelay = GameConfig.Modes[MatchRegistry.Mode].RespawnDelay
 					task.delay(respawnDelay, function()
 						if
@@ -634,7 +759,13 @@ local function bindPlayer(player: Player): ()
 	-- Si un joueur rejoint en cours de match, l'intégrer immédiatement
 	if MatchRegistry.Phase == "InProgress" or MatchRegistry.Phase == "Countdown" then
 		local pId = getParticipantId(player)
-		local teamId: TeamId = if MatchRegistry.Mode == "TDM" then pickBalancedTDMTeam() else "FFA"
+		local teamId: TeamId = if MatchRegistry.Mode == "TDM"
+			then pickBalancedTDMTeam()
+			elseif MatchRegistry.Mode == "ZOMBIES" then "TaskForce"
+			else "FFA"
+		if MatchRegistry.Mode == "ZOMBIES" then
+			MatchRegistry.ResetZombiePoints(player)
+		end
 		MatchRegistry.Participants[pId] = {
 			Id = pId,
 			Name = player.DisplayName,

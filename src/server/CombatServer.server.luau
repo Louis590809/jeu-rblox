@@ -68,6 +68,7 @@ local bulletFXRemote = ensureRemoteEvent(remotesFolder, "BulletFX")
 local selectLoadoutRemote = ensureRemoteEvent(remotesFolder, "SelectLoadout")
 local throwGrenadeRemote = ensureRemoteEvent(remotesFolder, "ThrowGrenade")
 local grenadeFXRemote = ensureRemoteEvent(remotesFolder, "GrenadeFX")
+ensureRemoteEvent(remotesFolder, "ZombiePointsUpdate")
 
 local playerStates: { [Player]: PlayerCombatState } = {}
 
@@ -619,3 +620,55 @@ reloadRemote.OnServerEvent:Connect(onReloadRequested)
 switchWeaponRemote.OnServerEvent:Connect(onSwitchWeaponRequested)
 selectLoadoutRemote.OnServerEvent:Connect(onSelectLoadoutRequested)
 throwGrenadeRemote.OnServerEvent:Connect(onThrowGrenadeRequested)
+
+-- Gestion des achats d'armes sur les murs (Mode Zombies)
+MatchRegistry.RegisterWallBuyHandler(function(player: Player, weaponId: string, cost: number, ammoCost: number): (boolean, string?)
+	local state = playerStates[player]
+	if state == nil or getAliveHumanoid(player.Character) == nil then
+		return false, nil
+	end
+
+	local targetStats = WeaponConfig.GetById(weaponId)
+	if targetStats == nil then
+		return false, nil
+	end
+
+	-- Vérifie si le joueur possède déjà cette arme (achat de munitions à prix réduit)
+	local existingSlot: number? = nil
+	for idx, slotWep in state.SlotWeapons do
+		if slotWep == targetStats.Id then
+			existingSlot = idx
+			break
+		end
+	end
+
+	if existingSlot ~= nil then
+		if not MatchRegistry.SpendZombiePoints(player, ammoCost, "MUNITIONS " .. targetStats.Id) then
+			return false, "POINTS INSUFFISANTS"
+		end
+
+		state.ReloadToken += 1
+		state.IsReloading = false
+		state.AmmoByWeapon[targetStats.Id] = makeAmmoForWeapon(targetStats.Id)
+		state.GrenadeCount = WeaponConfig.Grenades[state.GrenadeId].MaxCount
+		state.EquippedSlot = existingSlot
+		sendAmmoSync(player, state, 0)
+		grenadeFXRemote:FireClient(player, "WallBuy", Vector3.zero, 0, 0)
+		return true, "MUNITIONS"
+	end
+
+	if not MatchRegistry.SpendZombiePoints(player, cost, "ACHAT " .. targetStats.Id) then
+		return false, "POINTS INSUFFISANTS"
+	end
+
+	local targetSlot = if targetStats.SlotType == "Secondary" then 2 else 1
+	state.ReloadToken += 1
+	state.IsReloading = false
+	state.SlotWeapons[targetSlot] = targetStats.Id
+	state.AmmoByWeapon[targetStats.Id] = makeAmmoForWeapon(targetStats.Id)
+	state.EquippedSlot = targetSlot
+	state.EquipReadyClock = os.clock() + (targetStats.EquipTime * 0.6)
+	sendAmmoSync(player, state, 0)
+	grenadeFXRemote:FireClient(player, "WallBuy", Vector3.zero, 0, 0)
+	return true, "ACHAT"
+end)

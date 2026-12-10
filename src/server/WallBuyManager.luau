@@ -1,0 +1,149 @@
+--!strict
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
+local WeaponModelBuilder = require(ReplicatedStorage.Shared.WeaponModelBuilder)
+local MatchRegistry = require(script.Parent.MatchRegistry)
+
+local WallBuyManager = {}
+
+local wallBuysFolder: Folder = (function(): Folder
+	local existing = Workspace:FindFirstChild("WallBuys")
+	if existing ~= nil and existing:IsA("Folder") then
+		return existing
+	end
+	local created = Instance.new("Folder")
+	created.Name = "WallBuys"
+	created.Parent = Workspace
+	return created
+end)()
+
+-- Emplacements muraux autour de l'arène tactique (orientés vers l'intérieur)
+local WallBuyPlacements: { { WeaponId: string, CFrame: CFrame } } = {
+	{ WeaponId = "DEAGLE", CFrame = CFrame.new(22, 5.2, -71.7) * CFrame.Angles(0, math.rad(180), 0) },
+	{ WeaponId = "MP5", CFrame = CFrame.new(-22, 5.2, -71.7) * CFrame.Angles(0, math.rad(180), 0) },
+	{ WeaponId = "SPAS12", CFrame = CFrame.new(0, 5.2, 71.7) },
+	{ WeaponId = "AK47", CFrame = CFrame.new(-71.7, 5.2, -18) * CFrame.Angles(0, math.rad(-90), 0) },
+	{ WeaponId = "VECTOR", CFrame = CFrame.new(-71.7, 5.2, 18) * CFrame.Angles(0, math.rad(-90), 0) },
+	{ WeaponId = "SCARL", CFrame = CFrame.new(71.7, 5.2, -18) * CFrame.Angles(0, math.rad(90), 0) },
+	{ WeaponId = "INTERVENTION", CFrame = CFrame.new(71.7, 5.2, 18) * CFrame.Angles(0, math.rad(90), 0) },
+}
+
+local function findWallBuySpec(weaponId: string): (number, number)
+	for _, spec in GameConfig.WallBuys do
+		if spec.WeaponId == weaponId then
+			return spec.Cost, spec.AmmoCost
+		end
+	end
+	return 1000, 500
+end
+
+function WallBuyManager.ClearWallBuys(): ()
+	wallBuysFolder:ClearAllChildren()
+end
+
+function WallBuyManager.SpawnWallBuys(): ()
+	WallBuyManager.ClearWallBuys()
+
+	for _, placement in WallBuyPlacements do
+		local stats = WeaponConfig.GetById(placement.WeaponId)
+		if stats ~= nil then
+			local cost, ammoCost = findWallBuySpec(stats.Id)
+
+			local station = Instance.new("Model")
+			station.Name = "WallBuy_" .. stats.Id
+			station.Parent = wallBuysFolder
+
+			-- Panneau mural sombre avec cadre ambre lumineux façon craie CoD Zombies
+			local board = Instance.new("Part")
+			board.Name = "Board"
+			board.Size = Vector3.new(4.8, 2.5, 0.25)
+			board.Color = Color3.fromRGB(18, 21, 19)
+			board.Material = Enum.Material.SmoothPlastic
+			board.Anchored = true
+			board.CanCollide = false
+			board.CanQuery = false
+			board.CanTouch = false
+			board.CFrame = placement.CFrame
+			board.Parent = station
+
+			local trim = Instance.new("Part")
+			trim.Name = "ChalkGlow"
+			trim.Size = Vector3.new(5.05, 2.75, 0.14)
+			trim.Color = Color3.fromRGB(228, 168, 52)
+			trim.Material = Enum.Material.Neon
+			trim.Anchored = true
+			trim.CanCollide = false
+			trim.CanQuery = false
+			trim.CanTouch = false
+			trim.CFrame = placement.CFrame * CFrame.new(0, 0, 0.08)
+			trim.Parent = station
+
+			-- Modèle 3D détaillé de l'arme monté sur le mur
+			local builtWeapon = WeaponModelBuilder.Build(stats, false)
+			builtWeapon.Container.Parent = station
+			local weaponBoardCF = placement.CFrame * CFrame.new(0, 0.05, -0.35) * CFrame.Angles(0, math.rad(90), 0)
+			WeaponModelBuilder.ApplyTransform(builtWeapon, weaponBoardCF, 0, 0)
+
+			-- Panneau d'info flottant lisible à l'approche
+			local billboard = Instance.new("BillboardGui")
+			billboard.Name = "PriceTag"
+			billboard.Size = UDim2.fromOffset(210, 56)
+			billboard.StudsOffset = Vector3.new(0, 2.1, 0)
+			billboard.AlwaysOnTop = false
+			billboard.MaxDistance = 30
+			billboard.Adornee = board
+			billboard.Parent = station
+
+			local bg = Instance.new("Frame")
+			bg.Size = UDim2.fromScale(1, 1)
+			bg.BackgroundColor3 = Color3.fromRGB(13, 15, 13)
+			bg.BackgroundTransparency = 0.18
+			bg.BorderSizePixel = 0
+			bg.Parent = billboard
+
+			local titleLbl = Instance.new("TextLabel")
+			titleLbl.Position = UDim2.fromOffset(6, 4)
+			titleLbl.Size = UDim2.new(1, -12, 0, 22)
+			titleLbl.BackgroundTransparency = 1
+			titleLbl.Font = Enum.Font.Oswald
+			titleLbl.TextSize = 19
+			titleLbl.TextColor3 = Color3.fromRGB(238, 235, 226)
+			titleLbl.Text = string.upper(stats.DisplayName)
+			titleLbl.Parent = bg
+
+			local priceLbl = Instance.new("TextLabel")
+			priceLbl.Position = UDim2.fromOffset(6, 28)
+			priceLbl.Size = UDim2.new(1, -12, 0, 22)
+			priceLbl.BackgroundTransparency = 1
+			priceLbl.Font = Enum.Font.RobotoMono
+			priceLbl.TextSize = 12
+			priceLbl.TextColor3 = Color3.fromRGB(228, 168, 52)
+			priceLbl.Text = string.format("%d PTS  |  MUN: %d PTS", cost, ammoCost)
+			priceLbl.Parent = bg
+
+			-- Interaction [E] native via ProximityPrompt
+			local prompt = Instance.new("ProximityPrompt")
+			prompt.Name = "BuyPrompt"
+			prompt.ActionText = "ACHETER " .. string.upper(stats.DisplayName)
+			prompt.ObjectText = string.format("%d PTS (MUNITIONS: %d PTS)", cost, ammoCost)
+			prompt.KeyboardKeyCode = Enum.KeyCode.E
+			prompt.HoldDuration = 0
+			prompt.MaxActivationDistance = 10
+			prompt.RequiresLineOfSight = false
+			prompt.Parent = board
+
+			prompt.Triggered:Connect(function(player: Player)
+				if MatchRegistry.Mode ~= "ZOMBIES" or MatchRegistry.Phase ~= "InProgress" then
+					return
+				end
+				MatchRegistry.RequestWallBuy(player, stats.Id, cost, ammoCost)
+			end)
+		end
+	end
+end
+
+return WallBuyManager

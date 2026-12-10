@@ -50,6 +50,9 @@
         },
         "ProgressionUpdate": {
           "$className": "RemoteEvent"
+        },
+        "ZombiePointsUpdate": {
+          "$className": "RemoteEvent"
         }
       }
     },

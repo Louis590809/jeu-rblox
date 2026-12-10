@@ -1003,6 +1003,40 @@ grenadeFXRemote.OnClientEvent:Connect(function(kind: unknown, position: unknown,
 		AudioManager.Play3D("GrenadeFlash", position)
 	elseif kind == "Beep" then
 		AudioManager.Play3D("GrenadeBeep", position)
+	elseif kind == "ZombieSwipe" then
+		AudioManager.Play3D("ZombieSwipe", position)
+	elseif kind == "WaveStart" then
+		AudioManager.Play2D("WaveStart")
+	elseif kind == "WallBuy" then
+		AudioManager.Play2D("WallBuy")
+	elseif kind == "FlokoTransform" then
+		AudioManager.Play3D("FlokoTransform", position)
+		-- Effet visuel doré lors de la transformation du zombie en Floko en Nike Tech
+		local puff = Instance.new("Part")
+		puff.Name = "FlokoTransformFX"
+		puff.Shape = Enum.PartType.Ball
+		puff.Size = Vector3.new(2.2, 2.2, 2.2)
+		puff.Material = Enum.Material.Neon
+		puff.Color = Color3.fromRGB(228, 168, 52)
+		puff.Transparency = 0.25
+		puff.Anchored = true
+		puff.CanCollide = false
+		puff.CanQuery = false
+		puff.CanTouch = false
+		puff.CFrame = CFrame.new(position)
+		puff.Parent = clientFxFolder
+
+		local tween = TweenService:Create(
+			puff,
+			TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Size = Vector3.new(7.5, 7.5, 7.5), Transparency = 1 }
+		)
+		tween:Play()
+		tween.Completed:Once(function()
+			if puff.Parent ~= nil then
+				puff:Destroy()
+			end
+		end)
 	end
 end)
 

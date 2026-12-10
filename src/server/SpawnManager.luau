@@ -33,7 +33,7 @@ local function getAliveEnemyPositions(myTeam: TeamId, mode: GameMode, excludeMod
 			return
 		end
 
-		if mode == "TDM" then
+		if mode == "TDM" or mode == "ZOMBIES" then
 			local otherTeam = character:GetAttribute("Team")
 			if otherTeam == myTeam then
 				return
