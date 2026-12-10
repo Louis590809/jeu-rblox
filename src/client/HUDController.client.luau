@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 local ProgressionConfig = require(ReplicatedStorage.Shared.ProgressionConfig)
 local AudioManager = require(script.Parent.AudioManager)
@@ -14,6 +15,7 @@ local FPSState = require(script.Parent.FPSState)
 
 type CombatFeedbackPayload = WeaponConfig.CombatFeedbackPayload
 type ProgressionSyncPayload = ProgressionConfig.ProgressionSyncPayload
+type TastyCroustyStatePayload = GameConfig.TastyCroustyStatePayload
 type XpGainEvent = ProgressionConfig.XpGainEvent
 type Snapshot = FPSState.Snapshot
 
@@ -27,6 +29,7 @@ local remotesFolder = ReplicatedStorage:WaitForChild("Remotes")
 local combatFeedbackRemote = remotesFolder:WaitForChild("CombatFeedback") :: RemoteEvent
 local grenadeFXRemote = remotesFolder:WaitForChild("GrenadeFX") :: RemoteEvent
 local progressionRemote = remotesFolder:WaitForChild("ProgressionUpdate") :: RemoteEvent
+local tastyUpdateRemote = remotesFolder:WaitForChild("TastyCroustyUpdate") :: RemoteEvent
 
 -- Nettoyage d'un éventuel ancien HUD
 for _, oldName in { "CoD_HUD", "FlockoWar_HUD" } do
@@ -229,18 +232,18 @@ compassStrip.AnchorPoint = Vector2.new(0.5, 0)
 compassStrip.Position = UDim2.fromScale(0.5, 0)
 compassStrip.Size = UDim2.fromOffset(320, 22)
 compassStrip.BackgroundColor3 = Colors.BgDark
-compassStrip.BackgroundTransparency = 0.42
+compassStrip.BackgroundTransparency = 0.82
 compassStrip.BorderSizePixel = 0
 compassStrip.ClipsDescendants = true
 compassStrip.Parent = compassRoot
 
-FlockoTheme.AddHairline(compassStrip, UDim2.new(0, 0, 1, -1), UDim2.new(1, 0, 0, 1), Colors.BorderStrong, 0.25)
+FlockoTheme.AddHairline(compassStrip, UDim2.new(0, 0, 1, -1), UDim2.new(1, 0, 0, 1), Colors.BorderStrong, 0.45)
 
 local compassNeedle = Instance.new("Frame")
 compassNeedle.Name = "CenterMarker"
 compassNeedle.AnchorPoint = Vector2.new(0.5, 0)
 compassNeedle.Position = UDim2.new(0.5, 0, 0, 0)
-compassNeedle.Size = UDim2.fromOffset(2, 7)
+compassNeedle.Size = UDim2.fromOffset(2, 6)
 compassNeedle.BackgroundColor3 = Colors.Accent
 compassNeedle.BorderSizePixel = 0
 compassNeedle.ZIndex = 4
@@ -249,15 +252,127 @@ compassNeedle.Parent = compassStrip
 local headingBox = Instance.new("Frame")
 headingBox.Name = "HeadingBox"
 headingBox.AnchorPoint = Vector2.new(0.5, 0)
-headingBox.Position = UDim2.new(0.5, 0, 0, 24)
-headingBox.Size = UDim2.fromOffset(46, 16)
-headingBox.BackgroundColor3 = Colors.BgDark
-headingBox.BackgroundTransparency = 0.28
+headingBox.Position = UDim2.new(0.5, 0, 0, 23)
+headingBox.Size = UDim2.fromOffset(44, 15)
+headingBox.BackgroundTransparency = 1
 headingBox.BorderSizePixel = 0
 headingBox.Parent = compassRoot
 
 local headingLabel = FlockoTheme.MakeLabel(headingBox, "000", Fonts.Mono, 11, Colors.Accent, Enum.TextXAlignment.Center)
 headingLabel.Size = UDim2.fromScale(1, 1)
+headingLabel.TextStrokeTransparency = 0.45
+
+-- Bandeau minimaliste Défense Tasty Crousty (visible uniquement en mode Tasty Crousty)
+local tastyStrip = Instance.new("Frame")
+tastyStrip.Name = "TastyCroustyStrip"
+tastyStrip.AnchorPoint = Vector2.new(0.5, 0)
+tastyStrip.Position = UDim2.new(0.5, 0, 0, 62)
+tastyStrip.Size = UDim2.fromOffset(360, 40)
+tastyStrip.BackgroundTransparency = 1
+tastyStrip.BorderSizePixel = 0
+tastyStrip.Visible = false
+tastyStrip.Parent = screenGui
+FlockoTheme.AttachResponsiveScale(tastyStrip)
+
+local tastyHeaderLbl = FlockoTheme.MakeLabel(
+	tastyStrip,
+	"TASTY CROUSTY  1500 / 1500 PV",
+	Fonts.Display,
+	16,
+	Colors.TextPrimary,
+	Enum.TextXAlignment.Center
+)
+tastyHeaderLbl.Position = UDim2.fromOffset(0, 0)
+tastyHeaderLbl.Size = UDim2.new(1, 0, 0, 18)
+tastyHeaderLbl.TextStrokeTransparency = 0.4
+
+local tastyHpTrack = Instance.new("Frame")
+tastyHpTrack.Position = UDim2.fromOffset(24, 20)
+tastyHpTrack.Size = UDim2.new(1, -48, 0, 5)
+tastyHpTrack.BackgroundColor3 = Colors.BgDark
+tastyHpTrack.BackgroundTransparency = 0.35
+tastyHpTrack.BorderSizePixel = 0
+tastyHpTrack.Parent = tastyStrip
+
+local tastyHpFill = Instance.new("Frame")
+tastyHpFill.Size = UDim2.fromScale(1, 1)
+tastyHpFill.BackgroundColor3 = Colors.Accent
+tastyHpFill.BorderSizePixel = 0
+tastyHpFill.Parent = tastyHpTrack
+
+local tastyMetaLbl = FlockoTheme.MakeLabel(
+	tastyStrip,
+	"BARR. 0/3  |  TOURELLES 0/4  |  FRITEUSES +0 $/s",
+	Fonts.Mono,
+	10,
+	Colors.AccentSand,
+	Enum.TextXAlignment.Center
+)
+tastyMetaLbl.Position = UDim2.fromOffset(0, 27)
+tastyMetaLbl.Size = UDim2.new(1, 0, 0, 14)
+tastyMetaLbl.TextStrokeTransparency = 0.45
+
+local tastyNoticeLbl = FlockoTheme.MakeLabel(
+	tastyStrip,
+	"",
+	Fonts.Mono,
+	11,
+	Colors.CoinGold,
+	Enum.TextXAlignment.Center
+)
+tastyNoticeLbl.Position = UDim2.fromOffset(0, 44)
+tastyNoticeLbl.Size = UDim2.new(1, 0, 0, 16)
+tastyNoticeLbl.TextStrokeTransparency = 0.4
+tastyNoticeLbl.Visible = false
+
+local tastyActive = false
+local tastyNoticeToken = 0
+
+tastyUpdateRemote.OnClientEvent:Connect(function(rawPayload: unknown)
+	if typeof(rawPayload) ~= "table" then
+		return
+	end
+	local payload = rawPayload :: TastyCroustyStatePayload
+	tastyActive = payload.Active
+	local snap = FPSState.Get()
+	tastyStrip.Visible = tastyActive and (snap.MatchPhase == "InProgress" or snap.MatchPhase == "Countdown")
+
+	local ratio = math.clamp(payload.Health / math.max(1, payload.MaxHealth), 0, 1)
+	tastyHeaderLbl.Text = string.format("TASTY CROUSTY   %d / %d PV", payload.Health, payload.MaxHealth)
+	tastyHpFill.Size = UDim2.fromScale(ratio, 1)
+	if ratio <= 0.30 then
+		tastyHpFill.BackgroundColor3 = Colors.Danger
+	elseif ratio <= 0.60 then
+		tastyHpFill.BackgroundColor3 = Colors.Accent
+	else
+		tastyHpFill.BackgroundColor3 = Colors.HealthOk
+	end
+
+	local tierText = if payload.PlayerWeaponTier > 0
+		then string.format("  |  BOOST N%d", payload.PlayerWeaponTier)
+		else ""
+	tastyMetaLbl.Text = string.format(
+		"BARR. %d/3  |  TOURELLES %d/4  |  FRITEUSES +%d $/s%s",
+		payload.BarricadeLevel,
+		payload.TurretCount,
+		payload.IncomePerSec,
+		tierText
+	)
+
+	if payload.Notice ~= nil and payload.Notice ~= "" then
+		tastyNoticeToken += 1
+		local token = tastyNoticeToken
+		tastyNoticeLbl.Text = payload.Notice
+		tastyNoticeLbl.TextTransparency = 0
+		tastyNoticeLbl.Visible = true
+		AudioManager.Play2D("WallBuy")
+		task.delay(2.8, function()
+			if token == tastyNoticeToken then
+				tastyNoticeLbl.Visible = false
+			end
+		end)
+	end
+end)
 
 type CompassMark = {
 	AngleDeg: number,
@@ -549,31 +664,30 @@ local function showEliminationConfirm(victimName: string, isHeadshot: boolean, d
 end
 
 -- ============================================================
--- 5. MODULE SANTÉ & POSTURE (BAS GAUCHE — SEGMENTÉ, 0PX RADIUS)
+-- 5. MODULE SANTÉ & POSTURE (BAS GAUCHE — ÉPURÉ FLOKO WAR)
 -- ============================================================
 local healthCluster = Instance.new("Frame")
 healthCluster.Name = "HealthCluster"
 healthCluster.AnchorPoint = Vector2.new(0, 1)
-healthCluster.Position = UDim2.new(0, 26, 1, -24)
-healthCluster.Size = UDim2.fromOffset(270, 74)
-healthCluster.BackgroundColor3 = Colors.BgDark
-healthCluster.BackgroundTransparency = 0.22
+healthCluster.Position = UDim2.new(0, 28, 1, -24)
+healthCluster.Size = UDim2.fromOffset(250, 68)
+healthCluster.BackgroundTransparency = 1
 healthCluster.BorderSizePixel = 0
 healthCluster.Visible = false
 healthCluster.Parent = screenGui
 FlockoTheme.AttachResponsiveScale(healthCluster)
-FlockoTheme.AddFadeGradient(healthCluster, "LeftToRight")
 
-local healthAccentBar = FlockoTheme.AddAccentBar(healthCluster, "Left", 3, Colors.HealthOk)
-FlockoTheme.AddHairline(healthCluster, UDim2.fromOffset(0, 0), UDim2.fromOffset(110, 1), Colors.BorderStrong, 0.4)
+local healthAccentBar = FlockoTheme.AddAccentBar(healthCluster, "Left", 2, Colors.HealthOk)
 
-local healthNumberLabel = FlockoTheme.MakeLabel(healthCluster, "100", Fonts.Display, 40, Colors.TextPrimary)
-healthNumberLabel.Position = UDim2.fromOffset(14, 2)
-healthNumberLabel.Size = UDim2.fromOffset(72, 42)
+local healthNumberLabel = FlockoTheme.MakeLabel(healthCluster, "100", Fonts.Display, 42, Colors.TextPrimary)
+healthNumberLabel.Position = UDim2.fromOffset(12, 0)
+healthNumberLabel.Size = UDim2.fromOffset(72, 40)
+healthNumberLabel.TextStrokeTransparency = 0.45
 
-local healthUnitLabel = FlockoTheme.MakeLabel(healthCluster, "PV", Fonts.Mono, 12, Colors.TextSecondary)
-healthUnitLabel.Position = UDim2.fromOffset(82, 22)
-healthUnitLabel.Size = UDim2.fromOffset(30, 16)
+local healthUnitLabel = FlockoTheme.MakeLabel(healthCluster, "PV", Fonts.Mono, 11, Colors.AccentSand)
+healthUnitLabel.Position = UDim2.fromOffset(80, 21)
+healthUnitLabel.Size = UDim2.fromOffset(28, 14)
+healthUnitLabel.TextStrokeTransparency = 0.5
 
 local postureLabel = FlockoTheme.MakeLabel(
 	healthCluster,
@@ -583,44 +697,46 @@ local postureLabel = FlockoTheme.MakeLabel(
 	Colors.TextSecondary,
 	Enum.TextXAlignment.Right
 )
-postureLabel.Position = UDim2.fromOffset(118, 22)
-postureLabel.Size = UDim2.fromOffset(124, 16)
+postureLabel.Position = UDim2.fromOffset(112, 21)
+postureLabel.Size = UDim2.fromOffset(122, 14)
+postureLabel.TextStrokeTransparency = 0.5
 
 local segmentContainer = Instance.new("Frame")
 segmentContainer.Name = "HealthSegments"
-segmentContainer.Position = UDim2.fromOffset(14, 48)
-segmentContainer.Size = UDim2.fromOffset(228, 10)
+segmentContainer.Position = UDim2.fromOffset(12, 44)
+segmentContainer.Size = UDim2.fromOffset(222, 6)
 segmentContainer.BackgroundTransparency = 1
 segmentContainer.Parent = healthCluster
 
 local SEGMENT_COUNT = 10
 local healthSegments: { Frame } = {}
-local segWidth = 20
+local segWidth = 19
 local segGap = 3
 
 for i = 1, SEGMENT_COUNT do
 	local seg = Instance.new("Frame")
 	seg.Name = "Seg_" .. tostring(i)
 	seg.Position = UDim2.fromOffset((i - 1) * (segWidth + segGap), 0)
-	seg.Size = UDim2.fromOffset(segWidth, 8)
+	seg.Size = UDim2.fromOffset(segWidth, 5)
 	seg.BackgroundColor3 = Colors.HealthOk
 	seg.BorderSizePixel = 0
 	seg.Parent = segmentContainer
 	table.insert(healthSegments, seg)
 end
 
-local healthStatusHint = FlockoTheme.MakeLabel(healthCluster, "ÉTAT NOMINAL", Fonts.Mono, 10, Colors.TextMuted)
-healthStatusHint.Position = UDim2.fromOffset(14, 59)
+local healthStatusHint = FlockoTheme.MakeLabel(healthCluster, "OPÉRATIONNEL", Fonts.Mono, 10, Colors.TextSecondary)
+healthStatusHint.Position = UDim2.fromOffset(12, 53)
 healthStatusHint.Size = UDim2.fromOffset(200, 13)
+healthStatusHint.TextStrokeTransparency = 0.5
 
 -- ============================================================
--- 6. MODULE ARME, MUNITIONS, GRENADE & RACK DYNAMIQUE (BAS DROITE)
+-- 6. MODULE ARME, MUNITIONS, GRENADE & RACK ÉPURÉ (BAS DROITE)
 -- ============================================================
 local ammoGroup = Instance.new("Frame")
 ammoGroup.Name = "AmmoGroup"
 ammoGroup.AnchorPoint = Vector2.new(1, 1)
-ammoGroup.Position = UDim2.new(1, -26, 1, -24)
-ammoGroup.Size = UDim2.fromOffset(296, 146)
+ammoGroup.Position = UDim2.new(1, -28, 1, -24)
+ammoGroup.Size = UDim2.fromOffset(286, 138)
 ammoGroup.BackgroundTransparency = 1
 ammoGroup.Visible = false
 ammoGroup.Parent = screenGui
@@ -645,7 +761,7 @@ local function makeRackRow(order: number, keyText: string): RackRow
 	local marker = Instance.new("Frame")
 	marker.AnchorPoint = Vector2.new(1, 0.5)
 	marker.Position = UDim2.new(1, 0, 0.5, 0)
-	marker.Size = UDim2.fromOffset(3, 10)
+	marker.Size = UDim2.fromOffset(2, 10)
 	marker.BackgroundColor3 = Colors.Accent
 	marker.BorderSizePixel = 0
 	marker.Parent = row
@@ -653,10 +769,12 @@ local function makeRackRow(order: number, keyText: string): RackRow
 	local nameLbl = FlockoTheme.MakeLabel(row, "", Fonts.Mono, 11, Colors.TextMuted, Enum.TextXAlignment.Right)
 	nameLbl.Position = UDim2.fromOffset(0, 0)
 	nameLbl.Size = UDim2.new(1, -34, 1, 0)
+	nameLbl.TextStrokeTransparency = 0.5
 
 	local keyLbl = FlockoTheme.MakeLabel(row, keyText, Fonts.Mono, 11, Colors.TextMuted, Enum.TextXAlignment.Right)
 	keyLbl.Position = UDim2.new(1, -30, 0, 0)
 	keyLbl.Size = UDim2.fromOffset(24, 14)
+	keyLbl.TextStrokeTransparency = 0.5
 
 	return {
 		Root = row,
@@ -674,15 +792,12 @@ local ammoPanel = Instance.new("Frame")
 ammoPanel.Name = "AmmoPanel"
 ammoPanel.AnchorPoint = Vector2.new(1, 1)
 ammoPanel.Position = UDim2.fromScale(1, 1)
-ammoPanel.Size = UDim2.fromOffset(296, 84)
-ammoPanel.BackgroundColor3 = Colors.BgDark
-ammoPanel.BackgroundTransparency = 0.22
+ammoPanel.Size = UDim2.fromOffset(286, 78)
+ammoPanel.BackgroundTransparency = 1
 ammoPanel.BorderSizePixel = 0
 ammoPanel.Parent = ammoGroup
-FlockoTheme.AddFadeGradient(ammoPanel, "RightToLeft")
 
-local ammoAccentBar = FlockoTheme.AddAccentBar(ammoPanel, "Right", 3, Colors.Accent)
-FlockoTheme.AddHairline(ammoPanel, UDim2.new(1, -150, 0, 0), UDim2.fromOffset(150, 1), Colors.BorderStrong, 0.4)
+local ammoAccentBar = FlockoTheme.AddAccentBar(ammoPanel, "Right", 2, Colors.Accent)
 
 local weaponNameLabel = FlockoTheme.MakeLabel(
 	ammoPanel,
@@ -692,8 +807,9 @@ local weaponNameLabel = FlockoTheme.MakeLabel(
 	Colors.TextPrimary,
 	Enum.TextXAlignment.Right
 )
-weaponNameLabel.Position = UDim2.fromOffset(10, 4)
-weaponNameLabel.Size = UDim2.new(1, -86, 0, 22)
+weaponNameLabel.Position = UDim2.fromOffset(10, 2)
+weaponNameLabel.Size = UDim2.new(1, -84, 0, 22)
+weaponNameLabel.TextStrokeTransparency = 0.45
 
 local fireModeBadge = FlockoTheme.MakeLabel(
 	ammoPanel,
@@ -703,24 +819,27 @@ local fireModeBadge = FlockoTheme.MakeLabel(
 	Colors.Accent,
 	Enum.TextXAlignment.Right
 )
-fireModeBadge.Position = UDim2.new(1, -72, 0, 8)
+fireModeBadge.Position = UDim2.new(1, -70, 0, 6)
 fireModeBadge.Size = UDim2.fromOffset(58, 16)
+fireModeBadge.TextStrokeTransparency = 0.45
 
 local magAmmoLabel = FlockoTheme.MakeLabel(
 	ammoPanel,
 	"30",
 	Fonts.Display,
-	46,
+	48,
 	Colors.TextPrimary,
 	Enum.TextXAlignment.Right
 )
-magAmmoLabel.Position = UDim2.fromOffset(66, 22)
-magAmmoLabel.Size = UDim2.fromOffset(118, 44)
+magAmmoLabel.Position = UDim2.fromOffset(58, 20)
+magAmmoLabel.Size = UDim2.fromOffset(118, 46)
+magAmmoLabel.TextStrokeTransparency = 0.4
 
 local slashDivider = Instance.new("Frame")
-slashDivider.Position = UDim2.fromOffset(194, 34)
+slashDivider.Position = UDim2.fromOffset(186, 33)
 slashDivider.Size = UDim2.fromOffset(1, 26)
-slashDivider.BackgroundColor3 = Colors.BorderStrong
+slashDivider.BackgroundColor3 = Colors.AccentSand
+slashDivider.BackgroundTransparency = 0.35
 slashDivider.BorderSizePixel = 0
 slashDivider.Parent = ammoPanel
 
@@ -732,14 +851,15 @@ local reserveAmmoLabel = FlockoTheme.MakeLabel(
 	Colors.TextSecondary,
 	Enum.TextXAlignment.Left
 )
-reserveAmmoLabel.Position = UDim2.fromOffset(204, 35)
+reserveAmmoLabel.Position = UDim2.fromOffset(196, 34)
 reserveAmmoLabel.Size = UDim2.fromOffset(76, 26)
+reserveAmmoLabel.TextStrokeTransparency = 0.45
 
 local magBarBg = Instance.new("Frame")
-magBarBg.Position = UDim2.fromOffset(48, 72)
-magBarBg.Size = UDim2.new(1, -62, 0, 3)
-magBarBg.BackgroundColor3 = Colors.Border
-magBarBg.BackgroundTransparency = 0.35
+magBarBg.Position = UDim2.fromOffset(54, 70)
+magBarBg.Size = UDim2.new(1, -66, 0, 3)
+magBarBg.BackgroundColor3 = Colors.BgDark
+magBarBg.BackgroundTransparency = 0.45
 magBarBg.BorderSizePixel = 0
 magBarBg.Parent = ammoPanel
 
@@ -765,6 +885,7 @@ local function applySnapshotToHUD(snap: Snapshot): ()
 	local inProgress = (snap.MatchPhase == "InProgress") and not snap.IsArsenalOpen
 
 	compassRoot.Visible = showCombatHud
+	tastyStrip.Visible = showCombatHud and tastyActive
 	healthCluster.Visible = showCombatHud
 	ammoGroup.Visible = showCombatHud
 

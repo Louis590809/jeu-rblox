@@ -17,8 +17,8 @@ Quand on veut que l'agent IA implémente des idées, il suffit de lui dire :
 ## Corrections & Ajustements
 <!-- Note ici les retouches à faire sur l'existant : HUD, visuels, sensations, textes, équilibrage -->
 <!-- Format conseillé : - [ ] [Zone] Ce qui ne va pas -> Ce qu'on veut à la place -->
-- [ ] [HUD] Trouver et valider un style de HUD qui nous plaît
-- [ ] [Arsenal] Faire en sorte que les armes sélectionnées s'affichent dans l'arsenal
+- [x] [HUD] Trouver et valider un style de HUD qui nous plaît *(Refonte épurée FLOKO WAR inspirée de la couverture : acier/blanc craie/braise orange, quasi zéro cadre opaque)*
+- [x] [Arsenal] Faire en sorte que les armes sélectionnées s'affichent dans l'arsenal *(Aperçu 3D rotatif `ViewportFrame` + 3 vignettes 3D de la classe équipée avec skins)*
 
 ## Armes & Équilibrage
 <!-- Exemples : nouvelles armes, accessoires, skins, recul, dégâts, grenades -->
@@ -30,16 +30,16 @@ Quand on veut que l'agent IA implémente des idées, il suffit de lui dire :
 
 ## Modes de jeu & Map
 <!-- Exemples : Match à mort par équipe (TDM), Domination, système de manches, tableau des scores (Tab), spawns dynamiques -->
-- [ ] [Système de farm] Ajouter une économie / progression de farm dans le jeu (gains par éliminations, vagues, améliorations)
-- [ ] [Mode Zombie / Tycoon] Mode survie par vagues où l'on démarre façon Tycoon : améliorer sa base et ses défenses entre les vagues pour protéger le **Tasty Crousty** contre les vagues de **Flockos**
+- [x] [Système de farm] Ajouter une économie / progression de farm dans le jeu (gains par éliminations, vagues, améliorations) *(Double économie : Cash `$` de partie + Floko Coins persistants `DataStore`)*
+- [x] [Mode Zombie / Tycoon] Mode survie par vagues où l'on démarre façon Tycoon : améliorer sa base et ses défenses entre les vagues pour protéger le **Tasty Crousty** contre les vagues de **Flockos** *(Bâtiment Tasty Crousty + pads Tycoon Barricades/Barbelés, 4 Tourelles auto, Friteuses farm passif, Réparation, Boost d'arme)*
 
 ## Interface (HUD), Effets visuels & Sons
 <!-- Exemples : sons de tir/rechargement/hitmarker, killcam, minimap, menu de sélection de classe, animations -->
-- [ ] Refaire le modele des armes et créer des catégories, pompe, pistolet mitrailleur, pistolets, grenades, intégrations de skins 
+- [x] Refaire le modele des armes et créer des catégories, pompe, pistolet mitrailleur, pistolets, grenades, intégrations de skins 
 
 ## Bugs à corriger
 <!-- Note ici ce qui ne marche pas bien pendant vos tests dans Roblox Studio -->
-- [ ] [Viewmodel / Main] La main n'est pas réaliste : elle apparaît à l'envers
+- [x] [Viewmodel / Main] La main n'est pas réaliste : elle apparaît à l'envers *(Bras Nike Tech gris orientés par `CFrame.lookAt` + montre tactique + gants/pouce/doigts articulés)*
 
 ## Idées en vrac
 <!-- Tout ce qui vous passe par la tête sans réfléchir à la catégorie -->

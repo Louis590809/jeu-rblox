@@ -21,6 +21,7 @@ local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 local AudioManager = require(script.Parent.AudioManager)
 local FlockoTheme = require(script.Parent.FlockoTheme)
 local FPSState = require(script.Parent.FPSState)
+local WeaponViewport = require(script.Parent.WeaponViewport)
 
 type GameMode = GameConfig.GameMode
 type BotDifficulty = GameConfig.BotDifficulty
@@ -47,6 +48,7 @@ local startMatchRemote = remotesFolder:WaitForChild("StartMatchRequest") :: Remo
 local selectLoadoutRemote = remotesFolder:WaitForChild("SelectLoadout") :: RemoteEvent
 local progressionRemote = remotesFolder:WaitForChild("ProgressionUpdate") :: RemoteEvent
 local zombiePointsRemote = remotesFolder:WaitForChild("ZombiePointsUpdate") :: RemoteEvent
+local buySkinRemote = remotesFolder:WaitForChild("BuySkinRequest") :: RemoteEvent
 
 for _, oldName in { "CoD_MatchHUD", "FlokoWar_MatchHUD", "FlockoWar_MatchHUD" } do
 	local existing = playerGui:FindFirstChild(oldName)
@@ -56,7 +58,7 @@ for _, oldName in { "CoD_MatchHUD", "FlokoWar_MatchHUD", "FlockoWar_MatchHUD" } 
 end
 
 local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "FlockoWar_MatchHUD"
+screenGui.Name = "FlokoWar_MatchHUD"
 screenGui.IgnoreGuiInset = true
 screenGui.ResetOnSpawn = false
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
@@ -73,6 +75,8 @@ local selectedLoadout: LoadoutPayload = {
 	GrenadeId = WeaponConfig.DefaultLoadout.GrenadeId,
 }
 local selectedArsenalCategory = "AssaultRifle"
+local previewedWeaponId: WeaponConfig.WeaponId? = WeaponConfig.DefaultLoadout.PrimaryId
+local previewedGrenadeId: WeaponConfig.GrenadeId? = nil
 local isArsenalOpen = false
 local isTabHeld = false
 local currentPhase: MatchPhase = "ModeSelect"
@@ -91,6 +95,9 @@ local currentProfile: ProgressionProfile = {
 	NextLevelXp = ProgressionConfig.GetXpForNextLevel(1),
 	ProgressRatio = 0,
 	RankTitle = ProgressionConfig.GetRankTitle(1),
+	FlokoCoins = ProgressionConfig.CoinRewards.StartingCoins,
+	OwnedSkins = { DEFAULT = true },
+	EquippedSkins = {},
 	TotalKills = 0,
 	TotalDeaths = 0,
 	TotalHeadshots = 0,
@@ -124,22 +131,35 @@ local function formatClock(seconds: number): string
 end
 
 -- ============================================================
--- 1. LOBBY ASYMÉTRIQUE FLOCKO WAR (PRÉ-PARTIE)
+-- 1. LOBBY ASYMÉTRIQUE FLOKO WAR (COUVERTURE + BRIEFING)
 -- ============================================================
 local lobbyOverlay = Instance.new("Frame")
 lobbyOverlay.Name = "LobbyOverlay"
 lobbyOverlay.Size = UDim2.fromScale(1, 1)
-lobbyOverlay.BackgroundColor3 = Color3.fromRGB(9, 11, 9)
+lobbyOverlay.BackgroundColor3 = Color3.fromRGB(9, 10, 11)
 lobbyOverlay.BackgroundTransparency = 0.15
 lobbyOverlay.BorderSizePixel = 0
 lobbyOverlay.Parent = screenGui
 
+-- Image de couverture officielle FLOKO WAR (s'affiche automatiquement dès que GameConfig.Branding.CoverImageId est renseigné)
+if GameConfig.Branding.CoverImageId ~= "" then
+	local coverImg = Instance.new("ImageLabel")
+	coverImg.Name = "CoverArtwork"
+	coverImg.Size = UDim2.fromScale(1, 1)
+	coverImg.BackgroundTransparency = 1
+	coverImg.Image = GameConfig.Branding.CoverImageId
+	coverImg.ScaleType = Enum.ScaleType.Crop
+	coverImg.ImageTransparency = 0.18
+	coverImg.ZIndex = 0
+	coverImg.Parent = lobbyOverlay
+end
+
 local lobbyBgGrad = Instance.new("UIGradient")
 lobbyBgGrad.Transparency = NumberSequence.new({
-	NumberSequenceKeypoint.new(0, 0.12),
-	NumberSequenceKeypoint.new(0.45, 0.35),
-	NumberSequenceKeypoint.new(0.75, 0.78),
-	NumberSequenceKeypoint.new(1, 0.92),
+	NumberSequenceKeypoint.new(0, 0.08),
+	NumberSequenceKeypoint.new(0.45, 0.32),
+	NumberSequenceKeypoint.new(0.75, 0.72),
+	NumberSequenceKeypoint.new(1, 0.88),
 })
 lobbyBgGrad.Parent = lobbyOverlay
 
@@ -151,20 +171,22 @@ lobbyPanel.Size = UDim2.fromOffset(476, 626)
 lobbyPanel.BackgroundColor3 = Colors.BgDark
 lobbyPanel.BackgroundTransparency = 0.08
 lobbyPanel.BorderSizePixel = 0
+lobbyPanel.ZIndex = 2
 lobbyPanel.Parent = lobbyOverlay
 FlockoTheme.AttachResponsiveScale(lobbyPanel)
 FlockoTheme.AddAccentBar(lobbyPanel, "Left", 4, Colors.Accent)
 FlockoTheme.AddBrackets(lobbyPanel, Colors.BorderStrong, 12, 1, 0.25)
 
--- Carte de progression / rang en haut à droite du salon
+-- Carte de progression / rang & Floko Coins en haut à droite du salon
 local rankCard = Instance.new("Frame")
 rankCard.Name = "RankCard"
 rankCard.AnchorPoint = Vector2.new(1, 0)
 rankCard.Position = UDim2.new(1, -46, 0, 38)
-rankCard.Size = UDim2.fromOffset(340, 128)
+rankCard.Size = UDim2.fromOffset(356, 148)
 rankCard.BackgroundColor3 = Colors.BgDark
 rankCard.BackgroundTransparency = 0.1
 rankCard.BorderSizePixel = 0
+rankCard.ZIndex = 2
 rankCard.Parent = lobbyOverlay
 FlockoTheme.AttachResponsiveScale(rankCard)
 FlockoTheme.AddAccentBar(rankCard, "Right", 3, Colors.Accent)
@@ -184,7 +206,7 @@ rankXpText.Size = UDim2.fromOffset(150, 14)
 
 local rankBarBg = Instance.new("Frame")
 rankBarBg.Position = UDim2.fromOffset(16, 60)
-rankBarBg.Size = UDim2.new(1, -32, 0, 6)
+rankBarBg.Size = UDim2.new(1, -32, 0, 5)
 rankBarBg.BackgroundColor3 = Colors.BgElevated
 rankBarBg.BorderSizePixel = 0
 rankBarBg.Parent = rankCard
@@ -195,17 +217,27 @@ rankBarFill.BackgroundColor3 = Colors.Accent
 rankBarFill.BorderSizePixel = 0
 rankBarFill.Parent = rankBarBg
 
-FlockoTheme.AddHairline(rankCard, UDim2.fromOffset(16, 78), UDim2.new(1, -32, 0, 1), Colors.Border, 0.35)
+FlockoTheme.AddHairline(rankCard, UDim2.fromOffset(16, 76), UDim2.new(1, -32, 0, 1), Colors.Border, 0.35)
+
+local rankCoinsLabel = FlockoTheme.MakeLabel(
+	rankCard,
+	"FLOKO COINS : 250 FC",
+	Fonts.Display,
+	18,
+	Colors.CoinGold
+)
+rankCoinsLabel.Position = UDim2.fromOffset(16, 82)
+rankCoinsLabel.Size = UDim2.new(1, -32, 0, 20)
 
 local rankCareerLabel = FlockoTheme.MakeLabel(
 	rankCard,
 	"ÉLIM. 0   |   VICTOIRES 0   |   K/D 0.00",
 	Fonts.Mono,
-	11,
+	10,
 	Colors.TextSecondary
 )
-rankCareerLabel.Position = UDim2.fromOffset(16, 86)
-rankCareerLabel.Size = UDim2.new(1, -32, 0, 18)
+rankCareerLabel.Position = UDim2.fromOffset(16, 106)
+rankCareerLabel.Size = UDim2.new(1, -32, 0, 16)
 
 local rankNextUnlockLabel = FlockoTheme.MakeLabel(
 	rankCard,
@@ -214,11 +246,11 @@ local rankNextUnlockLabel = FlockoTheme.MakeLabel(
 	10,
 	Colors.HealthOk
 )
-rankNextUnlockLabel.Position = UDim2.fromOffset(16, 105)
+rankNextUnlockLabel.Position = UDim2.fromOffset(16, 124)
 rankNextUnlockLabel.Size = UDim2.new(1, -32, 0, 15)
 
--- En-tête FLOCKO WAR + bouton Arsenal
-local brandTag = FlockoTheme.MakeLabel(lobbyPanel, "SALON TACTIQUE // ARÈNE PRIVÉE", Fonts.Mono, 11, Colors.Accent)
+-- En-tête FLOKO WAR + bouton Arsenal
+local brandTag = FlockoTheme.MakeLabel(lobbyPanel, GameConfig.Branding.Subtitle, Fonts.Mono, 10, Colors.Accent)
 brandTag.Position = UDim2.fromOffset(24, 18)
 brandTag.Size = UDim2.new(1, -170, 0, 16)
 
@@ -498,15 +530,15 @@ end
 refreshLobbyVisuals()
 
 -- ============================================================
--- 1B. PANNEAU ARSENAL MULTI-CATÉGORIES (STYLE FLOCKO WAR)
+-- 1B. PANNEAU ARSENAL 3D INTERACTIF (FLOKO WAR + SKINS COINS)
 -- ============================================================
 local arsenalPanel = Instance.new("Frame")
 arsenalPanel.Name = "ArsenalPanel"
 arsenalPanel.AnchorPoint = Vector2.new(0.5, 0.5)
 arsenalPanel.Position = UDim2.fromScale(0.5, 0.5)
-arsenalPanel.Size = UDim2.fromOffset(840, 536)
+arsenalPanel.Size = UDim2.fromOffset(1080, 584)
 arsenalPanel.BackgroundColor3 = Colors.BgDark
-arsenalPanel.BackgroundTransparency = 0.05
+arsenalPanel.BackgroundTransparency = 0.04
 arsenalPanel.BorderSizePixel = 0
 arsenalPanel.Visible = false
 arsenalPanel.ZIndex = 20
@@ -516,24 +548,36 @@ FlockoTheme.AddAccentBar(arsenalPanel, "Top", 2, Colors.Accent)
 FlockoTheme.AddBrackets(arsenalPanel, Colors.Accent, 14, 2, 0.15)
 
 local arsenalHeader = Instance.new("Frame")
-arsenalHeader.Size = UDim2.new(1, 0, 0, 68)
+arsenalHeader.Size = UDim2.new(1, 0, 0, 64)
 arsenalHeader.BackgroundColor3 = Colors.BgPanel
 arsenalHeader.BorderSizePixel = 0
 arsenalHeader.Parent = arsenalPanel
 FlockoTheme.AddHairline(arsenalHeader, UDim2.new(0, 0, 1, -1), UDim2.new(1, 0, 0, 1), Colors.BorderStrong, 0.25)
 
-local arsenalTag = FlockoTheme.MakeLabel(arsenalHeader, "FLOCKO WAR // ARMURERIE", Fonts.Mono, 11, Colors.Accent)
-arsenalTag.Position = UDim2.fromOffset(22, 10)
-arsenalTag.Size = UDim2.fromOffset(300, 15)
+local arsenalTag = FlockoTheme.MakeLabel(arsenalHeader, "FLOKO WAR // ARMURERIE 3D", Fonts.Mono, 10, Colors.Accent)
+arsenalTag.Position = UDim2.fromOffset(20, 8)
+arsenalTag.Size = UDim2.fromOffset(300, 14)
 
-local arsenalTitle = FlockoTheme.MakeLabel(arsenalHeader, "ARSENAL & ÉQUIPEMENT", Fonts.Display, 28, Colors.TextPrimary)
-arsenalTitle.Position = UDim2.fromOffset(22, 26)
-arsenalTitle.Size = UDim2.fromOffset(420, 32)
+local arsenalTitle = FlockoTheme.MakeLabel(arsenalHeader, "ARSENAL & SKINS", Fonts.Display, 28, Colors.TextPrimary)
+arsenalTitle.Position = UDim2.fromOffset(20, 22)
+arsenalTitle.Size = UDim2.fromOffset(340, 32)
+
+local arsenalCoinsLabel = FlockoTheme.MakeLabel(
+	arsenalHeader,
+	"SOLDE : 250 FLOKO COINS",
+	Fonts.Display,
+	20,
+	Colors.CoinGold,
+	Enum.TextXAlignment.Right
+)
+arsenalCoinsLabel.AnchorPoint = Vector2.new(1, 0.5)
+arsenalCoinsLabel.Position = UDim2.new(1, -184, 0.5, 0)
+arsenalCoinsLabel.Size = UDim2.fromOffset(250, 28)
 
 local closeArsenalBtn = Instance.new("TextButton")
 closeArsenalBtn.AnchorPoint = Vector2.new(1, 0.5)
-closeArsenalBtn.Position = UDim2.new(1, -20, 0.5, 0)
-closeArsenalBtn.Size = UDim2.fromOffset(146, 38)
+closeArsenalBtn.Position = UDim2.new(1, -18, 0.5, 0)
+closeArsenalBtn.Size = UDim2.fromOffset(150, 38)
 closeArsenalBtn.BackgroundColor3 = Colors.Accent
 closeArsenalBtn.Font = Fonts.Display
 closeArsenalBtn.TextSize = 19
@@ -543,21 +587,64 @@ closeArsenalBtn.AutoButtonColor = false
 closeArsenalBtn.BorderSizePixel = 0
 closeArsenalBtn.Parent = arsenalHeader
 
-local activeClassBar = Instance.new("Frame")
-activeClassBar.Position = UDim2.fromOffset(18, 78)
-activeClassBar.Size = UDim2.new(1, -36, 0, 36)
-activeClassBar.BackgroundColor3 = Colors.BgPanel
-activeClassBar.BorderSizePixel = 0
-activeClassBar.Parent = arsenalPanel
-FlockoTheme.AddAccentBar(activeClassBar, "Left", 3, Colors.Accent)
+-- Barre supérieure : 3 vignettes 3D de la classe actuellement équipée ([1], [2], [G])
+local equippedStrip = Instance.new("Frame")
+equippedStrip.Name = "EquippedClassStrip"
+equippedStrip.Position = UDim2.fromOffset(18, 74)
+equippedStrip.Size = UDim2.new(1, -36, 0, 82)
+equippedStrip.BackgroundTransparency = 1
+equippedStrip.Parent = arsenalPanel
 
-local activeClassLabel = FlockoTheme.MakeLabel(activeClassBar, "", Fonts.Mono, 11, Colors.TextPrimary)
-activeClassLabel.Position = UDim2.fromOffset(12, 0)
-activeClassLabel.Size = UDim2.new(1, -24, 1, 0)
+type SlotThumbCard = {
+	Btn: TextButton,
+	Viewport: WeaponViewport.ViewportHandle,
+	NameLbl: TextLabel,
+	SkinLbl: TextLabel,
+}
 
+local function makeEquippedThumb(slotIdx: number, slotTag: string, xScale: number, xOffset: number): SlotThumbCard
+	local btn = Instance.new("TextButton")
+	btn.Position = UDim2.new(xScale, xOffset, 0, 0)
+	btn.Size = UDim2.new(0.333, -8, 1, 0)
+	btn.BackgroundColor3 = Colors.BgPanel
+	btn.AutoButtonColor = false
+	btn.Text = ""
+	btn.BorderSizePixel = 0
+	btn.Parent = equippedStrip
+	FlockoTheme.AddAccentBar(btn, "Left", 3, if slotIdx == 1 then Colors.Accent elseif slotIdx == 2 then Colors.AccentSand else Colors.HealthOk)
+	FlockoTheme.AddHairline(btn, UDim2.new(0, 0, 1, -1), UDim2.new(1, 0, 0, 1), Colors.Border, 0.35)
+
+	local vpHandle = WeaponViewport.Create(btn, "SlotThumb_" .. tostring(slotIdx), UDim2.fromOffset(8, 4), UDim2.fromOffset(124, 74))
+
+	local tagLbl = FlockoTheme.MakeLabel(btn, slotTag, Fonts.Mono, 10, Colors.Accent)
+	tagLbl.Position = UDim2.fromOffset(138, 10)
+	tagLbl.Size = UDim2.new(1, -148, 0, 14)
+
+	local nameLbl = FlockoTheme.MakeLabel(btn, "-", Fonts.Display, 20, Colors.TextPrimary)
+	nameLbl.Position = UDim2.fromOffset(138, 26)
+	nameLbl.Size = UDim2.new(1, -148, 0, 24)
+	nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+
+	local skinLbl = FlockoTheme.MakeLabel(btn, "SKIN : STANDARD", Fonts.Mono, 10, Colors.TextSecondary)
+	skinLbl.Position = UDim2.fromOffset(138, 54)
+	skinLbl.Size = UDim2.new(1, -148, 0, 14)
+
+	return {
+		Btn = btn,
+		Viewport = vpHandle,
+		NameLbl = nameLbl,
+		SkinLbl = skinLbl,
+	}
+end
+
+local primaryThumb = makeEquippedThumb(1, "[1] PRINCIPALE ÉQUIPÉE", 0, 0)
+local secondaryThumb = makeEquippedThumb(2, "[2] SECONDAIRE ÉQUIPÉE", 0.333, 4)
+local grenadeThumb = makeEquippedThumb(3, "[G] GRENADE ÉQUIPÉE", 0.666, 8)
+
+-- Colonne gauche : Catégories
 local categoryColumn = Instance.new("Frame")
-categoryColumn.Position = UDim2.fromOffset(18, 126)
-categoryColumn.Size = UDim2.fromOffset(196, 392)
+categoryColumn.Position = UDim2.fromOffset(18, 168)
+categoryColumn.Size = UDim2.fromOffset(168, 398)
 categoryColumn.BackgroundTransparency = 1
 categoryColumn.Parent = arsenalPanel
 
@@ -568,17 +655,18 @@ catLayout.Parent = categoryColumn
 local arsenalCategories = {
 	{ Id = "AssaultRifle", Label = "Fusils d'assaut" },
 	{ Id = "SMG", Label = "Mitraillettes" },
-	{ Id = "Sniper", Label = "Fusils de précision" },
-	{ Id = "Shotgun", Label = "Fusils à pompe" },
-	{ Id = "Pistol", Label = "Armes de poing" },
+	{ Id = "Sniper", Label = "Snipers" },
+	{ Id = "Shotgun", Label = "Pompes" },
+	{ Id = "Pistol", Label = "Secondaires" },
 	{ Id = "Grenades", Label = "Grenades" },
 }
 
 local categoryButtons: { [string]: { Btn: TextButton, Bar: Frame } } = {}
 
+-- Colonne centrale : Liste des armes / grenades
 local itemsScroll = Instance.new("ScrollingFrame")
-itemsScroll.Position = UDim2.fromOffset(226, 126)
-itemsScroll.Size = UDim2.fromOffset(596, 392)
+itemsScroll.Position = UDim2.fromOffset(196, 168)
+itemsScroll.Size = UDim2.fromOffset(530, 398)
 itemsScroll.BackgroundTransparency = 1
 itemsScroll.BorderSizePixel = 0
 itemsScroll.ScrollBarThickness = 4
@@ -591,23 +679,189 @@ local itemsLayout = Instance.new("UIListLayout")
 itemsLayout.Padding = UDim.new(0, 8)
 itemsLayout.Parent = itemsScroll
 
-local function updateLoadoutSummaries(): ()
-	local pName = WeaponConfig.Weapons[selectedLoadout.PrimaryId].DisplayName
-	local sName = WeaponConfig.Weapons[selectedLoadout.SecondaryId].DisplayName
-	local gName = WeaponConfig.Grenades[selectedLoadout.GrenadeId].DisplayName
-	local text = string.format("[1] %s   |   [2] %s   |   [G] %s", pName, sName, gName)
-	classSummaryText.Text = text
-	activeClassLabel.Text = "CLASSE :  " .. text .. "   (APPLIQUÉ AU PROCHAIN DÉPLOIEMENT)"
+-- Colonne droite : Grand aperçu 3D rotatif + sélecteur de Skins (Floko Coins)
+local previewPanel = Instance.new("Frame")
+previewPanel.Name = "Preview3DPanel"
+previewPanel.Position = UDim2.fromOffset(738, 168)
+previewPanel.Size = UDim2.fromOffset(324, 398)
+previewPanel.BackgroundColor3 = Colors.BgPanel
+previewPanel.BorderSizePixel = 0
+previewPanel.Parent = arsenalPanel
+FlockoTheme.AddAccentBar(previewPanel, "Top", 2, Colors.AccentSand)
+FlockoTheme.AddBrackets(previewPanel, Colors.BorderStrong, 10, 1, 0.35)
+
+local previewTagLbl = FlockoTheme.MakeLabel(previewPanel, "APERÇU 3D EN DIRECT", Fonts.Mono, 10, Colors.Accent)
+previewTagLbl.Position = UDim2.fromOffset(14, 10)
+previewTagLbl.Size = UDim2.new(1, -28, 0, 14)
+
+local previewTitleLbl = FlockoTheme.MakeLabel(previewPanel, "M4A1 TACTICAL", Fonts.Display, 24, Colors.TextPrimary)
+previewTitleLbl.Position = UDim2.fromOffset(14, 24)
+previewTitleLbl.Size = UDim2.new(1, -28, 0, 26)
+
+local mainViewportFrame = Instance.new("Frame")
+mainViewportFrame.Position = UDim2.fromOffset(12, 54)
+mainViewportFrame.Size = UDim2.new(1, -24, 0, 174)
+mainViewportFrame.BackgroundColor3 = Colors.BgDark
+mainViewportFrame.BackgroundTransparency = 0.2
+mainViewportFrame.BorderSizePixel = 0
+mainViewportFrame.Parent = previewPanel
+FlockoTheme.AddHairline(mainViewportFrame, UDim2.new(0, 0, 1, -1), UDim2.new(1, 0, 0, 1), Colors.Border, 0.35)
+
+local mainPreviewHandle = WeaponViewport.Create(mainViewportFrame, "MainWeapon3D", UDim2.fromScale(0, 0), UDim2.fromScale(1, 1))
+
+local skinSecLbl = FlockoTheme.MakeLabel(previewPanel, "SKINS D'ARME (FLOKO COINS)", Fonts.Mono, 10, Colors.AccentSand)
+skinSecLbl.Position = UDim2.fromOffset(14, 236)
+skinSecLbl.Size = UDim2.new(1, -28, 0, 14)
+
+local skinGrid = Instance.new("Frame")
+skinGrid.Position = UDim2.fromOffset(14, 254)
+skinGrid.Size = UDim2.new(1, -28, 0, 132)
+skinGrid.BackgroundTransparency = 1
+skinGrid.Parent = previewPanel
+
+local skinGridLayout = Instance.new("UIGridLayout")
+skinGridLayout.CellSize = UDim2.fromOffset(144, 40)
+skinGridLayout.CellPadding = UDim2.fromOffset(8, 6)
+skinGridLayout.Parent = skinGrid
+
+local function getEquippedSkinForWeapon(weaponId: WeaponConfig.WeaponId): WeaponConfig.WeaponSkinId
+	local raw = currentProfile.EquippedSkins[weaponId]
+	return WeaponConfig.GetSkinById(raw).Id
 end
+
+local renderPreviewAndSkins: () -> ()
+
+local function updateLoadoutSummaries(): ()
+	local pStats = WeaponConfig.Weapons[selectedLoadout.PrimaryId]
+	local sStats = WeaponConfig.Weapons[selectedLoadout.SecondaryId]
+	local gStats = WeaponConfig.Grenades[selectedLoadout.GrenadeId]
+	local text = string.format("[1] %s   |   [2] %s   |   [G] %s", pStats.DisplayName, sStats.DisplayName, gStats.DisplayName)
+	classSummaryText.Text = text
+
+	local pSkin = getEquippedSkinForWeapon(selectedLoadout.PrimaryId)
+	local sSkin = getEquippedSkinForWeapon(selectedLoadout.SecondaryId)
+
+	primaryThumb.NameLbl.Text = string.upper(pStats.DisplayName)
+	primaryThumb.SkinLbl.Text = "SKIN : " .. string.upper(WeaponConfig.GetSkinById(pSkin).DisplayName)
+	WeaponViewport.ShowWeapon(primaryThumb.Viewport, selectedLoadout.PrimaryId, pSkin)
+
+	secondaryThumb.NameLbl.Text = string.upper(sStats.DisplayName)
+	secondaryThumb.SkinLbl.Text = "SKIN : " .. string.upper(WeaponConfig.GetSkinById(sSkin).DisplayName)
+	WeaponViewport.ShowWeapon(secondaryThumb.Viewport, selectedLoadout.SecondaryId, sSkin)
+
+	grenadeThumb.NameLbl.Text = string.upper(gStats.DisplayName)
+	grenadeThumb.SkinLbl.Text = string.format("X%d EN PARTIE", gStats.MaxCount)
+	WeaponViewport.ShowGrenade(grenadeThumb.Viewport, selectedLoadout.GrenadeId)
+
+	arsenalCoinsLabel.Text = string.format("SOLDE : %d FLOKO COINS", currentProfile.FlokoCoins)
+end
+
+renderPreviewAndSkins = function(): ()
+	for _, child in skinGrid:GetChildren() do
+		if child:IsA("TextButton") then
+			child:Destroy()
+		end
+	end
+
+	arsenalCoinsLabel.Text = string.format("SOLDE : %d FLOKO COINS", currentProfile.FlokoCoins)
+
+	if previewedGrenadeId ~= nil then
+		local gStats = WeaponConfig.Grenades[previewedGrenadeId]
+		previewTagLbl.Text = "ÉQUIPEMENT TACTIQUE"
+		previewTitleLbl.Text = string.upper(gStats.DisplayName)
+		WeaponViewport.ShowGrenade(mainPreviewHandle, previewedGrenadeId)
+		skinSecLbl.Text = "PAS DE SKIN SUR LES GRENADES"
+		return
+	end
+
+	local wId = previewedWeaponId or selectedLoadout.PrimaryId
+	local wStats = WeaponConfig.Weapons[wId]
+	local activeSkinId = getEquippedSkinForWeapon(wId)
+	previewTagLbl.Text = string.upper(wStats.CategoryLabel) .. " // APERÇU 3D"
+	previewTitleLbl.Text = string.upper(wStats.DisplayName)
+	skinSecLbl.Text = "SKINS POUR " .. string.upper(wStats.Id) .. " (FLOKO COINS)"
+	WeaponViewport.ShowWeapon(mainPreviewHandle, wId, activeSkinId)
+
+	for _, skinId in WeaponConfig.SkinCatalog do
+		local skin = WeaponConfig.Skins[skinId]
+		local isOwned = (skin.PriceCoins <= 0) or (currentProfile.OwnedSkins[skinId] == true)
+		local isEquipped = (activeSkinId == skinId)
+		local canAfford = currentProfile.FlokoCoins >= skin.PriceCoins
+
+		local btn = Instance.new("TextButton")
+		btn.BackgroundColor3 = if isEquipped then Colors.BgElevated else Colors.BgDark
+		btn.AutoButtonColor = false
+		btn.Text = ""
+		btn.BorderSizePixel = 0
+		btn.Parent = skinGrid
+
+		local swatchColor = skin.AccentColor or skin.PrimaryColor or Colors.BorderStrong
+		FlockoTheme.AddAccentBar(btn, "Left", 4, if isEquipped then Colors.Accent else swatchColor)
+
+		local sName = FlockoTheme.MakeLabel(
+			btn,
+			string.upper(skin.DisplayName),
+			Fonts.Mono,
+			10,
+			if isEquipped then Colors.Accent elseif isOwned then Colors.TextPrimary else Colors.TextSecondary
+		)
+		sName.Position = UDim2.fromOffset(10, 4)
+		sName.Size = UDim2.new(1, -14, 0, 14)
+
+		local statusStr = if isEquipped
+			then "ÉQUIPÉ"
+			elseif isOwned then "POSSÉDÉ"
+			else string.format("%d FC", skin.PriceCoins)
+		local statusCol = if isEquipped
+			then Colors.HealthOk
+			elseif isOwned then Colors.TextSecondary
+			elseif canAfford then Colors.CoinGold
+			else Colors.Danger
+
+		local sPrice = FlockoTheme.MakeLabel(btn, statusStr, Fonts.Mono, 10, statusCol)
+		sPrice.Position = UDim2.fromOffset(10, 21)
+		sPrice.Size = UDim2.new(1, -14, 0, 14)
+
+		btn.MouseButton1Click:Connect(function()
+			if not isOwned and not canAfford then
+				AudioManager.Play2D("Equip")
+				return
+			end
+			AudioManager.Play2D("WallBuy")
+			buySkinRemote:FireServer(wId, skinId)
+		end)
+	end
+end
+
+primaryThumb.Btn.MouseButton1Click:Connect(function()
+	previewedGrenadeId = nil
+	previewedWeaponId = selectedLoadout.PrimaryId
+	AudioManager.Play2D("Equip")
+	renderPreviewAndSkins()
+end)
+
+secondaryThumb.Btn.MouseButton1Click:Connect(function()
+	previewedGrenadeId = nil
+	previewedWeaponId = selectedLoadout.SecondaryId
+	AudioManager.Play2D("Equip")
+	renderPreviewAndSkins()
+end)
+
+grenadeThumb.Btn.MouseButton1Click:Connect(function()
+	previewedWeaponId = nil
+	previewedGrenadeId = selectedLoadout.GrenadeId
+	AudioManager.Play2D("Equip")
+	renderPreviewAndSkins()
+end)
 
 local function makeStatBar(parent: Instance, label: string, ratio: number, posX: number, posY: number): ()
 	local lbl = FlockoTheme.MakeLabel(parent, label, Fonts.Mono, 10, Colors.TextMuted)
 	lbl.Position = UDim2.fromOffset(posX, posY)
-	lbl.Size = UDim2.fromOffset(64, 14)
+	lbl.Size = UDim2.fromOffset(58, 14)
 
 	local bg = Instance.new("Frame")
-	bg.Position = UDim2.fromOffset(posX + 66, posY + 4)
-	bg.Size = UDim2.fromOffset(110, 5)
+	bg.Position = UDim2.fromOffset(posX + 60, posY + 4)
+	bg.Size = UDim2.fromOffset(96, 5)
 	bg.BackgroundColor3 = Colors.BgDark
 	bg.BorderSizePixel = 0
 	bg.Parent = parent
@@ -621,7 +875,7 @@ end
 
 local function renderArsenalItems(): ()
 	for _, child in itemsScroll:GetChildren() do
-		if child:IsA("Frame") then
+		if child:IsA("TextButton") or child:IsA("Frame") then
 			child:Destroy()
 		end
 	end
@@ -637,20 +891,23 @@ local function renderArsenalItems(): ()
 		for _, gId in WeaponConfig.GrenadeCatalog do
 			local gStats = WeaponConfig.Grenades[gId]
 			local isEquipped = (selectedLoadout.GrenadeId == gId)
+			local isPreviewed = (previewedGrenadeId == gId)
 			local reqLevel = ProgressionConfig.GetUnlockLevel(gId)
 			local isUnlocked = ProgressionConfig.IsItemUnlocked(currentProfile.Level, gId)
 
-			local card = Instance.new("Frame")
-			card.Size = UDim2.new(1, -8, 0, 88)
-			card.BackgroundColor3 = if isEquipped then Colors.BgElevated else Colors.BgPanel
+			local card = Instance.new("TextButton")
+			card.Size = UDim2.new(1, -8, 0, 84)
+			card.BackgroundColor3 = if isPreviewed or isEquipped then Colors.BgElevated else Colors.BgPanel
 			card.BackgroundTransparency = if isUnlocked then 0 else 0.35
+			card.AutoButtonColor = false
+			card.Text = ""
 			card.BorderSizePixel = 0
 			card.Parent = itemsScroll
 			FlockoTheme.AddAccentBar(
 				card,
 				"Left",
 				3,
-				if isEquipped then Colors.HealthOk elseif isUnlocked then Colors.Border else Colors.Danger
+				if isEquipped then Colors.HealthOk elseif isPreviewed then Colors.Accent elseif isUnlocked then Colors.Border else Colors.Danger
 			)
 
 			local nameLbl = FlockoTheme.MakeLabel(
@@ -660,27 +917,27 @@ local function renderArsenalItems(): ()
 				20,
 				if isUnlocked then Colors.TextPrimary else Colors.TextMuted
 			)
-			nameLbl.Position = UDim2.fromOffset(16, 10)
-			nameLbl.Size = UDim2.fromOffset(360, 24)
+			nameLbl.Position = UDim2.fromOffset(14, 8)
+			nameLbl.Size = UDim2.fromOffset(330, 24)
 
 			local descText = if isUnlocked
 				then gStats.Description
-				else string.format("VERROUILLÉ — DÉBLOQUÉ AU NIVEAU %d", reqLevel)
+				else string.format("VERROUILLÉ // NIVEAU %d REQUIS", reqLevel)
 			local descLbl = FlockoTheme.MakeLabel(
 				card,
 				descText,
 				Fonts.Mono,
-				11,
+				10,
 				if isUnlocked then Colors.TextSecondary else Colors.Accent
 			)
-			descLbl.Position = UDim2.fromOffset(16, 38)
-			descLbl.Size = UDim2.fromOffset(410, 38)
+			descLbl.Position = UDim2.fromOffset(14, 36)
+			descLbl.Size = UDim2.fromOffset(360, 38)
 			descLbl.TextWrapped = true
 
 			local equipBtn = Instance.new("TextButton")
 			equipBtn.AnchorPoint = Vector2.new(1, 0.5)
-			equipBtn.Position = UDim2.new(1, -16, 0.5, 0)
-			equipBtn.Size = UDim2.fromOffset(124, 36)
+			equipBtn.Position = UDim2.new(1, -14, 0.5, 0)
+			equipBtn.Size = UDim2.fromOffset(118, 34)
 			equipBtn.BackgroundColor3 = if not isUnlocked
 				then Colors.BgDark
 				elseif isEquipped then Colors.HealthOk
@@ -692,19 +949,30 @@ local function renderArsenalItems(): ()
 				elseif isEquipped then Colors.BgDark
 				else Colors.TextPrimary
 			equipBtn.Text = if not isUnlocked
-				then string.format("NIV. %d REQUIS", reqLevel)
+				then string.format("NIV. %d", reqLevel)
 				elseif isEquipped then "ÉQUIPÉE"
 				else "ÉQUIPER"
 			equipBtn.Active = isUnlocked
 			equipBtn.BorderSizePixel = 0
 			equipBtn.Parent = card
 
+			card.MouseButton1Click:Connect(function()
+				previewedWeaponId = nil
+				previewedGrenadeId = gId
+				AudioManager.Play2D("Equip")
+				renderPreviewAndSkins()
+				renderArsenalItems()
+			end)
+
 			if isUnlocked then
 				equipBtn.MouseButton1Click:Connect(function()
 					selectedLoadout.GrenadeId = gId
+					previewedWeaponId = nil
+					previewedGrenadeId = gId
 					AudioManager.Play2D("Equip")
 					selectLoadoutRemote:FireServer(selectedLoadout)
 					updateLoadoutSummaries()
+					renderPreviewAndSkins()
 					renderArsenalItems()
 				end)
 			end
@@ -717,22 +985,25 @@ local function renderArsenalItems(): ()
 		local stats = WeaponConfig.Weapons[wId]
 		if stats.Category == selectedArsenalCategory then
 			local isEquipped = (selectedLoadout.PrimaryId == wId or selectedLoadout.SecondaryId == wId)
+			local isPreviewed = (previewedWeaponId == wId and previewedGrenadeId == nil)
 			local reqLevel = ProgressionConfig.GetUnlockLevel(wId)
 			local isUnlocked = ProgressionConfig.IsItemUnlocked(currentProfile.Level, wId)
 			local wKills = currentProfile.WeaponKills[wId] or 0
 			local mastery = ProgressionConfig.GetWeaponMastery(wKills)
 
-			local card = Instance.new("Frame")
-			card.Size = UDim2.new(1, -8, 0, 106)
-			card.BackgroundColor3 = if isEquipped then Colors.BgElevated else Colors.BgPanel
+			local card = Instance.new("TextButton")
+			card.Size = UDim2.new(1, -8, 0, 102)
+			card.BackgroundColor3 = if isPreviewed or isEquipped then Colors.BgElevated else Colors.BgPanel
 			card.BackgroundTransparency = if isUnlocked then 0 else 0.35
+			card.AutoButtonColor = false
+			card.Text = ""
 			card.BorderSizePixel = 0
 			card.Parent = itemsScroll
 			FlockoTheme.AddAccentBar(
 				card,
 				"Left",
 				3,
-				if isEquipped then Colors.HealthOk elseif isUnlocked then Colors.Border else Colors.Danger
+				if isEquipped then Colors.HealthOk elseif isPreviewed then Colors.Accent elseif isUnlocked then Colors.Border else Colors.Danger
 			)
 
 			local badgeText = if not isUnlocked
@@ -748,8 +1019,8 @@ local function renderArsenalItems(): ()
 				20,
 				if isUnlocked then Colors.TextPrimary else Colors.TextMuted
 			)
-			nameLbl.Position = UDim2.fromOffset(16, 8)
-			nameLbl.Size = UDim2.fromOffset(280, 24)
+			nameLbl.Position = UDim2.fromOffset(14, 6)
+			nameLbl.Size = UDim2.fromOffset(260, 24)
 
 			local tagLbl = FlockoTheme.MakeLabel(
 				card,
@@ -758,12 +1029,12 @@ local function renderArsenalItems(): ()
 				10,
 				if isUnlocked then Colors.Accent else Colors.Danger
 			)
-			tagLbl.Position = UDim2.fromOffset(16, 32)
-			tagLbl.Size = UDim2.fromOffset(290, 15)
+			tagLbl.Position = UDim2.fromOffset(14, 29)
+			tagLbl.Size = UDim2.fromOffset(270, 14)
 
 			local magText = if isUnlocked
-				then string.format("CHARGEUR %d  |  %d ÉLIM. (%s)", stats.MagazineSize, wKills, mastery.Title)
-				else string.format("CHARGEUR %d  |  RÉSERVE %d", stats.MagazineSize, stats.MaxReserveAmmo)
+				then string.format("CHARG. %d  |  %d ÉLIM. (%s)", stats.MagazineSize, wKills, mastery.Title)
+				else string.format("CHARG. %d  |  RÉSERVE %d", stats.MagazineSize, stats.MaxReserveAmmo)
 			local magLbl = FlockoTheme.MakeLabel(
 				card,
 				magText,
@@ -771,22 +1042,22 @@ local function renderArsenalItems(): ()
 				10,
 				if isUnlocked then mastery.Color else Colors.TextMuted
 			)
-			magLbl.Position = UDim2.fromOffset(16, 84)
-			magLbl.Size = UDim2.fromOffset(360, 14)
+			magLbl.Position = UDim2.fromOffset(14, 82)
+			magLbl.Size = UDim2.fromOffset(340, 14)
 
 			local dmgRatio = math.clamp((stats.Damage * stats.Pellets) / 110, 0.15, 1)
 			local rpmRatio = math.clamp(stats.FireRateRPM / 1120, 0.1, 1)
 			local rangeRatio = math.clamp(stats.Range / 600, 0.15, 1)
 			local mobRatio = math.clamp(stats.SprintSpeed / 26, 0.2, 1)
-			makeStatBar(card, "DÉGÂTS", dmgRatio, 16, 52)
-			makeStatBar(card, "CADENCE", rpmRatio, 224, 52)
-			makeStatBar(card, "PORTÉE", rangeRatio, 224, 70)
-			makeStatBar(card, "MOBILITÉ", mobRatio, 16, 70)
+			makeStatBar(card, "DÉGÂTS", dmgRatio, 14, 48)
+			makeStatBar(card, "CADENCE", rpmRatio, 198, 48)
+			makeStatBar(card, "PORTÉE", rangeRatio, 198, 65)
+			makeStatBar(card, "MOBIL.", mobRatio, 14, 65)
 
 			local equipBtn = Instance.new("TextButton")
 			equipBtn.AnchorPoint = Vector2.new(1, 0.5)
-			equipBtn.Position = UDim2.new(1, -16, 0.5, 0)
-			equipBtn.Size = UDim2.fromOffset(124, 38)
+			equipBtn.Position = UDim2.new(1, -14, 0.5, 0)
+			equipBtn.Size = UDim2.fromOffset(118, 36)
 			equipBtn.BackgroundColor3 = if not isUnlocked
 				then Colors.BgDark
 				elseif isEquipped then Colors.HealthOk
@@ -798,12 +1069,20 @@ local function renderArsenalItems(): ()
 				elseif isEquipped then Colors.BgDark
 				else Colors.TextPrimary
 			equipBtn.Text = if not isUnlocked
-				then string.format("NIV. %d REQUIS", reqLevel)
+				then string.format("NIV. %d", reqLevel)
 				elseif isEquipped then "ÉQUIPÉE"
 				else "ÉQUIPER"
 			equipBtn.Active = isUnlocked
 			equipBtn.BorderSizePixel = 0
 			equipBtn.Parent = card
+
+			card.MouseButton1Click:Connect(function()
+				previewedGrenadeId = nil
+				previewedWeaponId = wId
+				AudioManager.Play2D("Equip")
+				renderPreviewAndSkins()
+				renderArsenalItems()
+			end)
 
 			if isUnlocked then
 				equipBtn.MouseButton1Click:Connect(function()
@@ -812,9 +1091,12 @@ local function renderArsenalItems(): ()
 					else
 						selectedLoadout.PrimaryId = wId
 					end
+					previewedGrenadeId = nil
+					previewedWeaponId = wId
 					AudioManager.Play2D("Equip")
 					selectLoadoutRemote:FireServer(selectedLoadout)
 					updateLoadoutSummaries()
+					renderPreviewAndSkins()
 					renderArsenalItems()
 				end)
 			end
@@ -827,7 +1109,7 @@ for _, cat in arsenalCategories do
 	btn.Size = UDim2.new(1, 0, 0, 44)
 	btn.BackgroundColor3 = Colors.BgPanel
 	btn.Font = Fonts.Mono
-	btn.TextSize = 12
+	btn.TextSize = 11
 	btn.TextColor3 = Colors.TextSecondary
 	btn.Text = string.upper(cat.Label)
 	btn.AutoButtonColor = false
@@ -856,6 +1138,7 @@ local function setArsenalOpen(open: boolean): ()
 	FPSState.Notify()
 	if open then
 		updateLoadoutSummaries()
+		renderPreviewAndSkins()
 		renderArsenalItems()
 	end
 end
@@ -872,6 +1155,7 @@ closeArsenalBtn.MouseButton1Click:Connect(function()
 end)
 
 updateLoadoutSummaries()
+renderPreviewAndSkins()
 
 -- ============================================================
 -- 2. COMPTE À REBOURS (COUNTDOWN)
@@ -891,7 +1175,7 @@ FlockoTheme.AddBrackets(countdownBanner, Colors.Accent, 12, 2, 0.1)
 
 local countdownTag = FlockoTheme.MakeLabel(
 	countdownBanner,
-	"FLOCKO WAR // DÉPLOIEMENT",
+	"FLOKO WAR // DÉPLOIEMENT",
 	Fonts.Mono,
 	11,
 	Colors.Accent,
@@ -923,41 +1207,42 @@ countdownNumberLabel.Position = UDim2.fromOffset(0, 48)
 countdownNumberLabel.Size = UDim2.new(1, 0, 0, 62)
 
 -- ============================================================
--- 3. SCOREBAR TACTIQUE FLOCKO WAR (HAUT GAUCHE)
+-- 3. SCOREBAR TACTIQUE ÉPURÉE FLOKO WAR (HAUT GAUCHE)
 -- ============================================================
 local scoreBar = Instance.new("Frame")
-scoreBar.Name = "FlockoScoreBar"
-scoreBar.Position = UDim2.fromOffset(26, 20)
-scoreBar.Size = UDim2.fromOffset(304, 86)
-scoreBar.BackgroundColor3 = Colors.BgDark
-scoreBar.BackgroundTransparency = 0.22
+scoreBar.Name = "FlokoScoreBar"
+scoreBar.Position = UDim2.fromOffset(26, 18)
+scoreBar.Size = UDim2.fromOffset(296, 84)
+scoreBar.BackgroundTransparency = 1
 scoreBar.BorderSizePixel = 0
 scoreBar.Visible = false
 scoreBar.Parent = screenGui
 FlockoTheme.AttachResponsiveScale(scoreBar)
-FlockoTheme.AddFadeGradient(scoreBar, "LeftToRight")
 
-local scoreBarAccent = FlockoTheme.AddAccentBar(scoreBar, "Left", 3, Colors.TeamTaskForce)
-FlockoTheme.AddHairline(scoreBar, UDim2.fromOffset(0, 0), UDim2.fromOffset(180, 1), Colors.BorderStrong, 0.35)
+local scoreBarAccent = FlockoTheme.AddAccentBar(scoreBar, "Left", 2, Colors.TeamTaskForce)
 
-local topRowMode = FlockoTheme.MakeLabel(scoreBar, "FLOCKO WAR // MME", Fonts.Mono, 10, Colors.Accent)
-topRowMode.Position = UDim2.fromOffset(12, 5)
-topRowMode.Size = UDim2.fromOffset(192, 15)
+local topRowMode = FlockoTheme.MakeLabel(scoreBar, "FLOKO WAR // MME", Fonts.Mono, 10, Colors.Accent)
+topRowMode.Position = UDim2.fromOffset(10, 4)
+topRowMode.Size = UDim2.fromOffset(188, 15)
+topRowMode.TextStrokeTransparency = 0.45
 
 local timerLabel = FlockoTheme.MakeLabel(scoreBar, "05:00", Fonts.Mono, 14, Colors.TextPrimary, Enum.TextXAlignment.Right)
-timerLabel.Position = UDim2.new(1, -84, 0, 3)
-timerLabel.Size = UDim2.fromOffset(72, 18)
+timerLabel.Position = UDim2.new(1, -84, 0, 2)
+timerLabel.Size = UDim2.fromOffset(74, 18)
+timerLabel.TextStrokeTransparency = 0.45
 
-FlockoTheme.AddHairline(scoreBar, UDim2.fromOffset(12, 22), UDim2.new(1, -24, 0, 1), Colors.Border, 0.35)
+FlockoTheme.AddHairline(scoreBar, UDim2.fromOffset(10, 21), UDim2.new(1, -20, 0, 1), Colors.BorderStrong, 0.4)
 
 local allyRowLabel = FlockoTheme.MakeLabel(scoreBar, "TF141", Fonts.Mono, 11, Colors.TeamTaskForce)
-allyRowLabel.Position = UDim2.fromOffset(12, 27)
+allyRowLabel.Position = UDim2.fromOffset(10, 26)
 allyRowLabel.Size = UDim2.fromOffset(56, 18)
+allyRowLabel.TextStrokeTransparency = 0.45
 
 local allyBarBg = Instance.new("Frame")
-allyBarBg.Position = UDim2.fromOffset(72, 33)
-allyBarBg.Size = UDim2.fromOffset(170, 6)
-allyBarBg.BackgroundColor3 = Colors.BgElevated
+allyBarBg.Position = UDim2.fromOffset(70, 33)
+allyBarBg.Size = UDim2.fromOffset(166, 5)
+allyBarBg.BackgroundColor3 = Colors.BgDark
+allyBarBg.BackgroundTransparency = 0.45
 allyBarBg.BorderSizePixel = 0
 allyBarBg.Parent = scoreBar
 
@@ -968,17 +1253,20 @@ allyBarFill.BorderSizePixel = 0
 allyBarFill.Parent = allyBarBg
 
 local allyScoreLabel = FlockoTheme.MakeLabel(scoreBar, "0", Fonts.Display, 20, Colors.TextPrimary, Enum.TextXAlignment.Right)
-allyScoreLabel.Position = UDim2.new(1, -54, 0, 24)
-allyScoreLabel.Size = UDim2.fromOffset(42, 22)
+allyScoreLabel.Position = UDim2.new(1, -54, 0, 23)
+allyScoreLabel.Size = UDim2.fromOffset(44, 22)
+allyScoreLabel.TextStrokeTransparency = 0.4
 
 local enemyRowLabel = FlockoTheme.MakeLabel(scoreBar, "OPFOR", Fonts.Mono, 11, Colors.TeamOpFor)
-enemyRowLabel.Position = UDim2.fromOffset(12, 49)
+enemyRowLabel.Position = UDim2.fromOffset(10, 48)
 enemyRowLabel.Size = UDim2.fromOffset(56, 18)
+enemyRowLabel.TextStrokeTransparency = 0.45
 
 local enemyBarBg = Instance.new("Frame")
-enemyBarBg.Position = UDim2.fromOffset(72, 55)
-enemyBarBg.Size = UDim2.fromOffset(170, 6)
-enemyBarBg.BackgroundColor3 = Colors.BgElevated
+enemyBarBg.Position = UDim2.fromOffset(70, 55)
+enemyBarBg.Size = UDim2.fromOffset(166, 5)
+enemyBarBg.BackgroundColor3 = Colors.BgDark
+enemyBarBg.BackgroundTransparency = 0.45
 enemyBarBg.BorderSizePixel = 0
 enemyBarBg.Parent = scoreBar
 
@@ -989,12 +1277,14 @@ enemyBarFill.BorderSizePixel = 0
 enemyBarFill.Parent = enemyBarBg
 
 local enemyScoreLabel = FlockoTheme.MakeLabel(scoreBar, "0", Fonts.Display, 20, Colors.TextSecondary, Enum.TextXAlignment.Right)
-enemyScoreLabel.Position = UDim2.new(1, -54, 0, 46)
-enemyScoreLabel.Size = UDim2.fromOffset(42, 22)
+enemyScoreLabel.Position = UDim2.new(1, -54, 0, 45)
+enemyScoreLabel.Size = UDim2.fromOffset(44, 22)
+enemyScoreLabel.TextStrokeTransparency = 0.4
 
-local scoreFooterLabel = FlockoTheme.MakeLabel(scoreBar, "[TAB] SCORES | [M] ARSENAL | LIMITE 40", Fonts.Mono, 10, Colors.TextMuted)
-scoreFooterLabel.Position = UDim2.fromOffset(12, 70)
-scoreFooterLabel.Size = UDim2.new(1, -24, 0, 14)
+local scoreFooterLabel = FlockoTheme.MakeLabel(scoreBar, "[TAB] SCORES | [M] ARSENAL | LIMITE 40", Fonts.Mono, 10, Colors.TextSecondary)
+scoreFooterLabel.Position = UDim2.fromOffset(10, 68)
+scoreFooterLabel.Size = UDim2.new(1, -18, 0, 14)
+scoreFooterLabel.TextStrokeTransparency = 0.5
 
 -- ============================================================
 -- 4. KILLFEED GLOBAL TACTIQUE (HAUT DROITE)
@@ -1195,7 +1485,7 @@ FlockoTheme.AddHairline(sbHeader, UDim2.new(0, 0, 1, -1), UDim2.new(1, 0, 0, 1),
 
 local sbBrandLabel = FlockoTheme.MakeLabel(
 	sbHeader,
-	"FLOCKO WAR // MATCH À MORT PAR ÉQUIPE",
+	"FLOKO WAR // MATCH À MORT PAR ÉQUIPE",
 	Fonts.Mono,
 	11,
 	Colors.Accent,
@@ -1709,7 +1999,7 @@ local function updateVisibilityAndHUD(state: MatchStatePayload): ()
 
 	if phase == "Countdown" then
 		local modeDef = GameConfig.Modes[state.Mode]
-		countdownTag.Text = "FLOCKO WAR // DÉPLOIEMENT"
+		countdownTag.Text = "FLOKO WAR // DÉPLOIEMENT"
 		countdownModeLabel.Text = string.upper(modeDef.DisplayName)
 		countdownNumberLabel.Text = tostring(math.max(1, state.CountdownRemaining))
 		if state.CountdownRemaining ~= lastCountdownSeen and state.CountdownRemaining > 0 then
@@ -1717,8 +2007,8 @@ local function updateVisibilityAndHUD(state: MatchStatePayload): ()
 			AudioManager.Play2D("CountdownTick")
 		end
 	elseif showIntermission then
-		countdownTag.Text = string.format("MANCHE %d SURVÉCUE (+%d PTS)", state.ZombieWave, GameConfig.Zombies.WaveClearBonus)
-		countdownModeLabel.Text = "PROCHAINE MANCHE DANS"
+		countdownTag.Text = string.format("VAGUE %d REPOUSSÉE (+%d $)", state.ZombieWave, GameConfig.Zombies.WaveClearBonus)
+		countdownModeLabel.Text = "AMÉLIOREZ LE TASTY CROUSTY !"
 		countdownNumberLabel.Text = tostring(state.WaveIntermission)
 	elseif phase == "InProgress" and lastCountdownSeen ~= -1 then
 		lastCountdownSeen = -1
@@ -1728,23 +2018,23 @@ local function updateVisibilityAndHUD(state: MatchStatePayload): ()
 	local modeDef = GameConfig.Modes[state.Mode]
 	topRowMode.Text = string.format("%s // %s", FlockoTheme.GameTitle, modeDef.ShortName)
 	if state.Mode == "ZOMBIES" then
-		scoreFooterLabel.Text = "[E] ARME MURALE | [M] ARSENAL | [TAB] SCORES"
+		scoreFooterLabel.Text = "PADS TYCOON AU CENTRE | [E] MUR | [M] ARSENAL"
 		timerLabel.Text = formatClock(state.TimeRemaining)
 		timerLabel.TextColor3 = Colors.TextPrimary
 
 		local waveNum = math.max(1, state.ZombieWave)
 		local waveTotal = GameConfig.Zombies.BaseCount + (waveNum - 1) * GameConfig.Zombies.CountPerWave
-		scoreBarAccent.BackgroundColor3 = Colors.HealthOk
-		allyRowLabel.Text = "MANCHE"
+		scoreBarAccent.BackgroundColor3 = Colors.Accent
+		allyRowLabel.Text = "VAGUE"
 		allyRowLabel.TextColor3 = Colors.HealthOk
 		allyBarFill.BackgroundColor3 = Colors.HealthOk
 		allyScoreLabel.Text = tostring(waveNum)
 		allyBarFill.Size = UDim2.fromScale(math.clamp(state.ZombiesRemaining / math.max(1, waveTotal), 0, 1), 1)
 
-		enemyRowLabel.Text = "POINTS"
-		enemyRowLabel.TextColor3 = Colors.Accent
-		enemyBarFill.BackgroundColor3 = Colors.Accent
-		enemyScoreLabel.Text = tostring(zombiePoints)
+		enemyRowLabel.Text = "CASH $"
+		enemyRowLabel.TextColor3 = Colors.CoinGold
+		enemyBarFill.BackgroundColor3 = Colors.CoinGold
+		enemyScoreLabel.Text = tostring(zombiePoints) .. "$"
 		enemyBarFill.Size = UDim2.fromScale(math.clamp(zombiePoints / 2200, 0.05, 1), 1)
 	else
 		scoreFooterLabel.Text = string.format("[TAB] SCORES | [M] ARSENAL | LIMITE %d", state.ScoreLimit)
@@ -1818,6 +2108,10 @@ local function updateVisibilityAndHUD(state: MatchStatePayload): ()
 	end
 
 	scoreboardDirty = true
+	if isArsenalOpen then
+		WeaponViewport.StepRotation(mainPreviewHandle, dt, 0.55)
+	end
+
 	if scoreboardRoot.Visible then
 		renderScoreboard()
 	end
@@ -1831,6 +2125,7 @@ local function refreshRankCard(): ()
 		rankXpText.Text = string.format("%d / %d XP", currentProfile.CurrentLevelXp, currentProfile.NextLevelXp)
 	end
 	rankBarFill.Size = UDim2.fromScale(currentProfile.ProgressRatio, 1)
+	rankCoinsLabel.Text = string.format("FLOKO COINS : %d FC", currentProfile.FlokoCoins)
 
 	local kd = if currentProfile.TotalDeaths > 0
 		then (currentProfile.TotalKills / currentProfile.TotalDeaths)
@@ -1878,8 +2173,19 @@ progressionRemote.OnClientEvent:Connect(function(rawPayload: unknown)
 	local payload = rawPayload :: ProgressionSyncPayload
 	currentProfile = payload.Profile
 	latestMatchXpEarned = payload.MatchXpEarned or 0
+
+	-- Synchronise les skins équipés avec le viewmodel 1re personne
+	local snap = FPSState.Get()
+	table.clear(snap.EquippedSkins)
+	for wId, sId in currentProfile.EquippedSkins do
+		snap.EquippedSkins[wId] = WeaponConfig.GetSkinById(sId).Id
+	end
+	FPSState.Notify()
+
 	refreshRankCard()
 	if isArsenalOpen then
+		updateLoadoutSummaries()
+		renderPreviewAndSkins()
 		renderArsenalItems()
 	end
 	if latestMatchState ~= nil and latestMatchState.Phase == "MatchEnd" then
@@ -1903,7 +2209,7 @@ zombiePointsRemote.OnClientEvent:Connect(function(rawPayload: unknown)
 		local color = if payload.Delta > 0 then Colors.Accent else Colors.HealthOk
 		local deltaLbl = FlockoTheme.MakeLabel(
 			scoreBar,
-			string.format("%s%d PTS (%s)", sign, payload.Delta, tostring(payload.Reason or "")),
+			string.format("%s%d $ (%s)", sign, payload.Delta, tostring(payload.Reason or "")),
 			Fonts.Mono,
 			11,
 			color
@@ -1923,7 +2229,7 @@ zombiePointsRemote.OnClientEvent:Connect(function(rawPayload: unknown)
 			end)
 		end)
 	elseif payload.Reason == "POINTS INSUFFISANTS" then
-		local warnLbl = FlockoTheme.MakeLabel(scoreBar, "POINTS INSUFFISANTS", Fonts.Mono, 11, Colors.Danger)
+		local warnLbl = FlockoTheme.MakeLabel(scoreBar, "CASH INSUFFISANT", Fonts.Mono, 11, Colors.Danger)
 		warnLbl.Position = UDim2.new(1, 10, 0, 48)
 		warnLbl.Size = UDim2.fromOffset(180, 18)
 		task.delay(1.2, function()
@@ -2000,6 +2306,10 @@ RunService.RenderStepped:Connect(function(dt: number)
 	local hum = if char ~= nil then char:FindFirstChildOfClass("Humanoid") else nil
 	local isDeadInMatch = (currentPhase == "InProgress") and (char == nil or hum == nil or hum.Health <= 0)
 	respawnBanner.Visible = isDeadInMatch and not isArsenalOpen
+
+	if isArsenalOpen then
+		WeaponViewport.StepRotation(mainPreviewHandle, dt, 0.55)
+	end
 
 	if scoreboardRoot.Visible then
 		local now = os.clock()

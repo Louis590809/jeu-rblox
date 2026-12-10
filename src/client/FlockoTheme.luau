@@ -3,7 +3,8 @@
 local Workspace = game:GetService("Workspace")
 
 local FlockoTheme = {
-	GameTitle = "FLOCKO WAR",
+	GameTitle = "FLOKO WAR",
+	GameSubtitle = "A ROBLOX MILITARY SHOOTER",
 
 	Fonts = {
 		Display = Enum.Font.Oswald,
@@ -11,28 +12,30 @@ local FlockoTheme = {
 	},
 
 	Colors = {
-		BgDark = Color3.fromRGB(13, 15, 13),
-		BgPanel = Color3.fromRGB(20, 23, 20),
-		BgElevated = Color3.fromRGB(28, 32, 28),
-		BgRowAlt = Color3.fromRGB(17, 20, 17),
+		BgDark = Color3.fromRGB(14, 15, 16), -- Acier fumé de la couverture
+		BgPanel = Color3.fromRGB(22, 24, 26),
+		BgElevated = Color3.fromRGB(32, 35, 38),
+		BgRowAlt = Color3.fromRGB(18, 20, 22),
 
-		Border = Color3.fromRGB(64, 70, 60),
-		BorderStrong = Color3.fromRGB(102, 110, 96),
+		Border = Color3.fromRGB(68, 72, 74),
+		BorderStrong = Color3.fromRGB(112, 116, 114),
 
-		Accent = Color3.fromRGB(228, 168, 52), -- Ocre ambré tactique
-		AccentDim = Color3.fromRGB(148, 108, 34),
+		Accent = Color3.fromRGB(234, 136, 46), -- Braise orange / feu de la couverture FLOKO WAR
+		AccentSand = Color3.fromRGB(204, 182, 138), -- Sable militaire
+		AccentDim = Color3.fromRGB(154, 88, 28),
 
-		TextPrimary = Color3.fromRGB(238, 235, 226), -- Blanc craie mat
-		TextSecondary = Color3.fromRGB(160, 165, 154),
-		TextMuted = Color3.fromRGB(108, 114, 104),
+		TextPrimary = Color3.fromRGB(242, 240, 234), -- Blanc craie métallique
+		TextSecondary = Color3.fromRGB(172, 174, 168),
+		TextMuted = Color3.fromRGB(114, 118, 114),
 
-		HealthOk = Color3.fromRGB(162, 188, 134),
-		HealthWarn = Color3.fromRGB(228, 168, 52),
-		Danger = Color3.fromRGB(214, 58, 50),
+		HealthOk = Color3.fromRGB(184, 206, 152),
+		HealthWarn = Color3.fromRGB(234, 158, 56),
+		Danger = Color3.fromRGB(222, 62, 52),
+		CoinGold = Color3.fromRGB(246, 198, 72),
 
-		TeamTaskForce = Color3.fromRGB(82, 152, 214),
-		TeamOpFor = Color3.fromRGB(214, 74, 64),
-		TeamFFA = Color3.fromRGB(228, 168, 52),
+		TeamTaskForce = Color3.fromRGB(92, 162, 224),
+		TeamOpFor = Color3.fromRGB(222, 78, 64),
+		TeamFFA = Color3.fromRGB(234, 136, 46),
 	},
 }
 

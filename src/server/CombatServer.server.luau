@@ -8,6 +8,7 @@ local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 local GrenadeServer = require(script.Parent.GrenadeServer)
 local MatchRegistry = require(script.Parent.MatchRegistry)
 local ProgressionService = require(script.Parent.ProgressionService)
+local TastyCroustyManager = require(script.Parent.TastyCroustyManager)
 
 type WeaponId = WeaponConfig.WeaponId
 type GrenadeId = WeaponConfig.GrenadeId
@@ -314,6 +315,7 @@ local function onShootRequested(player: Player, rawOrigin: unknown, rawDirection
 				local rawDamage = if isHeadshot
 					then stats.Damage * stats.HeadshotMultiplier
 					else stats.Damage
+				rawDamage *= TastyCroustyManager.GetPlayerDamageMultiplier(player)
 
 				local hitApplied, wasEliminated, finalDamage =
 					MatchRegistry.ApplyDamage(character, victimModel, rawDamage, stats.Id, isHeadshot)

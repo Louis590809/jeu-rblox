@@ -196,15 +196,18 @@ local function buildScope3D(
 	addPart("ScopeTurret_Side", Vector3.new(0.05, 0.055, 0.055), darkSteel, Enum.Material.Metal, CFrame.new(0.08, sightY, -0.05), "Body")
 end
 
-function WeaponModelBuilder.Build(stats: WeaponStats, includeArms: boolean): BuiltWeaponModel
+function WeaponModelBuilder.Build(stats: WeaponStats, includeArms: boolean, skinId: string?): BuiltWeaponModel
 	local container = Instance.new("Model")
 	container.Name = "WeaponModel_" .. stats.Id
 
+	local skin = WeaponConfig.GetSkinById(skinId)
 	local parts: { BuiltPartOffset } = {}
 	local darkSteel = Color3.fromRGB(26, 28, 34)
 	local gunMetal = Color3.fromRGB(46, 50, 58)
-	local mainColor = stats.ViewmodelColor
-	local accentColor = stats.AccentColor
+	local mainColor = skin.PrimaryColor or stats.ViewmodelColor
+	local accentColor = skin.AccentColor or stats.AccentColor
+	local mainMat = skin.PrimaryMaterial or Enum.Material.Metal
+	local skinReflect = skin.Reflectance or 0
 	local sightY = stats.SightAlignOffset.Y
 	local isPistol = (stats.Category == "Pistol")
 
@@ -248,8 +251,8 @@ function WeaponModelBuilder.Build(stats: WeaponStats, includeArms: boolean): Bui
 
 		-- Culasse mobile (Slide)
 		local slideLen = if stats.Id == "DEAGLE" then 0.92 else 0.76
-		local slideColor = if stats.Id == "DEAGLE" then mainColor else gunMetal
-		addPart("Slide", Vector3.new(0.135, 0.11, slideLen), slideColor, Enum.Material.Metal, CFrame.new(0, 0.125, -0.10), "Bolt")
+		local slideColor = if skin.PrimaryColor ~= nil then mainColor elseif stats.Id == "DEAGLE" then mainColor else gunMetal
+		addPart("Slide", Vector3.new(0.135, 0.11, slideLen), slideColor, mainMat, CFrame.new(0, 0.125, -0.10), "Bolt", 0, skinReflect)
 
 		-- Canon & Bouche
 		muzzleZ = -slideLen * 0.5 - 0.14
@@ -277,8 +280,8 @@ function WeaponModelBuilder.Build(stats: WeaponStats, includeArms: boolean): Bui
 		local barrelLen = if isSniper then 1.05 elseif isSmg then 0.34 else 0.58
 
 		-- Receiver haut & bas
-		addPart("UpperReceiver", Vector3.new(0.20, 0.16, bodyLen), mainColor, Enum.Material.Metal, CFrame.new(0, 0.08, 0.02), "Body")
-		addPart("LowerReceiver", Vector3.new(0.19, 0.12, bodyLen * 0.85), accentColor, Enum.Material.Metal, CFrame.new(0, -0.04, 0.04), "Body")
+		addPart("UpperReceiver", Vector3.new(0.20, 0.16, bodyLen), mainColor, mainMat, CFrame.new(0, 0.08, 0.02), "Body", 0, skinReflect)
+		addPart("LowerReceiver", Vector3.new(0.19, 0.12, bodyLen * 0.85), accentColor, Enum.Material.Metal, CFrame.new(0, -0.04, 0.04), "Body", 0, skinReflect * 0.5)
 
 		-- Rail supérieur Picatinny
 		addPart("TopRail", Vector3.new(0.09, 0.035, bodyLen + handguardLen * 0.65), darkSteel, Enum.Material.Metal, CFrame.new(0, 0.175, -0.18), "Body")
@@ -304,9 +307,15 @@ function WeaponModelBuilder.Build(stats: WeaponStats, includeArms: boolean): Bui
 
 		-- Garde-main
 		local hgZ = -(bodyLen * 0.5 + handguardLen * 0.48)
-		local hgColor = if style == "AR_AK" or style == "SNIPER_KAR98" then accentColor else mainColor
-		local hgMat = if style == "AR_AK" or style == "SNIPER_KAR98" then Enum.Material.Wood else Enum.Material.Metal
-		addPart("Handguard", Vector3.new(0.18, 0.16, handguardLen), hgColor, hgMat, CFrame.new(0, 0.06, hgZ), "Body")
+		local hgColor = if skin.PrimaryColor ~= nil
+			then mainColor
+			elseif style == "AR_AK" or style == "SNIPER_KAR98" then accentColor
+			else mainColor
+		local hgMat = if skin.PrimaryMaterial ~= nil
+			then mainMat
+			elseif style == "AR_AK" or style == "SNIPER_KAR98" then Enum.Material.Wood
+			else Enum.Material.Metal
+		addPart("Handguard", Vector3.new(0.18, 0.16, handguardLen), hgColor, hgMat, CFrame.new(0, 0.06, hgZ), "Body", 0, skinReflect)
 
 		if isShotgun then
 			-- Pompe sous le canon pour SPAS-12 + tube magasin
@@ -349,68 +358,127 @@ function WeaponModelBuilder.Build(stats: WeaponStats, includeArms: boolean): Bui
 	local muzzle = createSubPart(container, "VM_Muzzle", Vector3.new(0.08, 0.08, 0.08), Color3.fromRGB(255, 220, 120), Enum.Material.Neon, 1)
 	table.insert(parts, { Part = muzzle, LocalOffset = CFrame.new(0, 0.08, muzzleZ), Role = "Muzzle" })
 
-	-- Bras et gants tactiques pour la vue 1re personne
+	-- Bras Nike Tech gris + montre tactique + gants articulés correctement orientés vers -Z
 	if includeArms then
-		local sleeveColor = Color3.fromRGB(48, 54, 64)
-		local gloveColor = Color3.fromRGB(26, 28, 32)
+		local sleeveColor = Color3.fromRGB(164, 170, 178) -- Molleton Nike Tech gris (couverture FLOKO WAR)
+		local techTapeColor = Color3.fromRGB(24, 26, 30) -- Coutures thermocollées noires
+		local gloveBaseColor = Color3.fromRGB(34, 37, 40) -- Gant tactique sombre
+		local knuckleColor = Color3.fromRGB(54, 58, 62) -- Coque phalanges renforcée
+		local watchColor = Color3.fromRGB(20, 22, 24)
+		local watchDialColor = Color3.fromRGB(46, 56, 48)
+
+		local function addForearmSegment(prefix: string, elbowPos: Vector3, wristPos: Vector3, thickness: number, withWatch: boolean): ()
+			local dir = wristPos - elbowPos
+			local len = math.max(0.25, dir.Magnitude)
+			local mid = elbowPos + dir * 0.5
+			local armCF = CFrame.lookAt(mid, wristPos)
+
+			-- Avant-bras Nike Tech gris
+			addPart(prefix .. "_Sleeve", Vector3.new(thickness, thickness * 0.96, len), sleeveColor, Enum.Material.Fabric, armCF, "Arm")
+			-- Bande noire signature Nike Tech le long du côté externe
+			local sideSign = if elbowPos.X >= 0 then 1 else -1
+			addPart(
+				prefix .. "_TechSeam",
+				Vector3.new(0.025, 0.045, len * 0.92),
+				techTapeColor,
+				Enum.Material.SmoothPlastic,
+				armCF * CFrame.new(sideSign * (thickness * 0.48), 0.02, 0),
+				"Arm"
+			)
+			-- Poignet côtelé noir juste avant le gant
+			local cuffCF = CFrame.lookAt(wristPos - dir.Unit * 0.07, wristPos)
+			addPart(
+				prefix .. "_Cuff",
+				Vector3.new(thickness * 0.88, thickness * 0.84, 0.11),
+				techTapeColor,
+				Enum.Material.Fabric,
+				cuffCF,
+				"Arm"
+			)
+
+			-- Montre tactique sur le poignet gauche (comme sur la couverture FLOKO WAR)
+			if withWatch then
+				local watchCF = CFrame.lookAt(wristPos - dir.Unit * 0.13, wristPos)
+				addPart(prefix .. "_WatchBand", Vector3.new(thickness * 0.96, thickness * 0.92, 0.08), watchColor, Enum.Material.Rubber, watchCF, "Arm")
+				addPart(
+					prefix .. "_WatchCase",
+					Vector3.new(0.11, 0.035, 0.11),
+					Color3.fromRGB(40, 44, 46),
+					Enum.Material.Metal,
+					watchCF * CFrame.new(0, thickness * 0.48, 0),
+					"Arm"
+				)
+				addPart(
+					prefix .. "_WatchDial",
+					Vector3.new(0.075, 0.015, 0.075),
+					watchDialColor,
+					Enum.Material.Glass,
+					watchCF * CFrame.new(0, thickness * 0.505, 0),
+					"Arm"
+				)
+			end
+		end
+
 		if isPistol then
-			addPart(
-				"RightArm",
-				Vector3.new(0.22, 0.22, 0.95),
-				sleeveColor,
-				Enum.Material.Fabric,
-				CFrame.new(0.18, -0.34, 0.68) * CFrame.Angles(math.rad(16), math.rad(-14), 0),
-				"Arm"
-			)
-			addPart(
-				"RightGlove",
-				Vector3.new(0.18, 0.20, 0.24),
-				gloveColor,
-				Enum.Material.Leather,
-				CFrame.new(0.06, -0.22, 0.22) * CFrame.Angles(math.rad(8), math.rad(-8), 0),
-				"Arm"
-			)
-			addPart(
-				"LeftArm",
-				Vector3.new(0.21, 0.21, 0.95),
-				sleeveColor,
-				Enum.Material.Fabric,
-				CFrame.new(-0.20, -0.36, 0.66) * CFrame.Angles(math.rad(18), math.rad(18), 0),
-				"Arm"
-			)
+			-- MAIN DROITE : tient la poignée pistolet (poignée à Z = 0.18, Y = -0.17)
+			local rWrist = Vector3.new(0.09, -0.22, 0.34)
+			local rElbow = Vector3.new(0.46, -0.58, 1.18)
+			addForearmSegment("RightArm", rElbow, rWrist, 0.21, false)
+
+			-- Paume droite côté droit de la poignée, doigts enroulés DEVANT (-Z), pouce sur le côté gauche (-X)
+			addPart("RightPalm", Vector3.new(0.075, 0.16, 0.18), gloveBaseColor, Enum.Material.Leather, CFrame.new(0.075, -0.16, 0.20) * CFrame.Angles(math.rad(-14), 0, 0), "Arm")
+			addPart("RightKnuckles", Vector3.new(0.035, 0.13, 0.10), knuckleColor, Enum.Material.SmoothPlastic, CFrame.new(0.105, -0.15, 0.15) * CFrame.Angles(math.rad(-14), 0, 0), "Arm")
+			addPart("RightFingers", Vector3.new(0.14, 0.14, 0.07), gloveBaseColor, Enum.Material.Leather, CFrame.new(0.0, -0.20, 0.09) * CFrame.Angles(math.rad(-14), 0, 0), "Arm")
+			addPart("RightTriggerFinger", Vector3.new(0.038, 0.04, 0.16), gloveBaseColor, Enum.Material.Leather, CFrame.new(0.078, -0.06, 0.05), "Arm")
+			addPart("RightThumb", Vector3.new(0.055, 0.055, 0.14), gloveBaseColor, Enum.Material.Leather, CFrame.new(-0.07, -0.05, 0.14) * CFrame.Angles(math.rad(6), math.rad(12), 0), "Arm")
+
+			-- MAIN GAUCHE : prise moderne à deux mains (enveloppe les doigts droits, pouce gauche pointé vers -Z)
+			local lWrist = Vector3.new(-0.11, -0.24, 0.30)
+			local lElbow = Vector3.new(-0.48, -0.60, 1.14)
+			addForearmSegment("LeftArm", lElbow, lWrist, 0.20, true)
+
+			addPart("LeftPalm", Vector3.new(0.075, 0.16, 0.19), gloveBaseColor, Enum.Material.Leather, CFrame.new(-0.085, -0.17, 0.17) * CFrame.Angles(math.rad(-12), 0, 0), "Arm")
+			addPart("LeftKnuckles", Vector3.new(0.035, 0.13, 0.10), knuckleColor, Enum.Material.SmoothPlastic, CFrame.new(-0.115, -0.16, 0.12) * CFrame.Angles(math.rad(-12), 0, 0), "Arm")
+			addPart("LeftFingers", Vector3.new(0.16, 0.15, 0.065), gloveBaseColor, Enum.Material.Leather, CFrame.new(0.0, -0.21, 0.04) * CFrame.Angles(math.rad(-12), 0, 0), "Arm")
+			addPart("LeftThumb", Vector3.new(0.052, 0.052, 0.17), gloveBaseColor, Enum.Material.Leather, CFrame.new(-0.085, -0.03, 0.01), "Arm")
 		else
-			addPart(
-				"RightArm",
-				Vector3.new(0.24, 0.24, 0.95),
-				sleeveColor,
-				Enum.Material.Fabric,
-				CFrame.new(0.24, -0.36, 0.72) * CFrame.Angles(math.rad(16), math.rad(-18), 0),
-				"Arm"
-			)
-			addPart(
-				"RightGlove",
-				Vector3.new(0.18, 0.22, 0.22),
-				gloveColor,
-				Enum.Material.Leather,
-				CFrame.new(0.05, -0.24, 0.30),
-				"Arm"
-			)
-			addPart(
-				"LeftArm",
-				Vector3.new(0.23, 0.23, 1.05),
-				sleeveColor,
-				Enum.Material.Fabric,
-				CFrame.new(-0.32, -0.32, 0.30) * CFrame.Angles(math.rad(14), math.rad(28), 0),
-				"Arm"
-			)
-			addPart(
-				"LeftGlove",
-				Vector3.new(0.18, 0.18, 0.26),
-				gloveColor,
-				Enum.Material.Leather,
-				CFrame.new(-0.06, -0.06, -0.36),
-				"Arm"
-			)
+			local isSniper = (stats.Category == "Sniper")
+			local isSmg = (stats.Category == "SMG")
+			local bodyLen = if isSniper then 1.05 elseif isSmg then 0.72 else 0.88
+			local handguardLen = if isSniper then 0.72 elseif isSmg then 0.44 else 0.68
+			local hgZ = -(bodyLen * 0.5 + handguardLen * 0.48)
+			local hasVertGrip = (stats.ModelStyle == "AR_M4" or stats.ModelStyle == "AR_SCAR" or stats.ModelStyle == "SMG_VECTOR")
+
+			-- MAIN DROITE : poignée pistolet (à Z = 0.28, Y = -0.22)
+			local rWrist = Vector3.new(0.11, -0.26, 0.44)
+			local rElbow = Vector3.new(0.56, -0.64, 1.32)
+			addForearmSegment("RightArm", rElbow, rWrist, 0.23, false)
+
+			addPart("RightPalm", Vector3.new(0.08, 0.17, 0.19), gloveBaseColor, Enum.Material.Leather, CFrame.new(0.085, -0.20, 0.30) * CFrame.Angles(math.rad(-16), 0, 0), "Arm")
+			addPart("RightKnuckles", Vector3.new(0.035, 0.14, 0.10), knuckleColor, Enum.Material.SmoothPlastic, CFrame.new(0.118, -0.19, 0.25) * CFrame.Angles(math.rad(-16), 0, 0), "Arm")
+			addPart("RightFingers", Vector3.new(0.14, 0.15, 0.075), gloveBaseColor, Enum.Material.Leather, CFrame.new(0.0, -0.24, 0.18) * CFrame.Angles(math.rad(-16), 0, 0), "Arm")
+			addPart("RightTriggerFinger", Vector3.new(0.04, 0.04, 0.17), gloveBaseColor, Enum.Material.Leather, CFrame.new(0.088, -0.09, 0.13), "Arm")
+			addPart("RightThumb", Vector3.new(0.055, 0.055, 0.14), gloveBaseColor, Enum.Material.Leather, CFrame.new(-0.075, -0.09, 0.24) * CFrame.Angles(math.rad(8), math.rad(14), 0), "Arm")
+
+			-- MAIN GAUCHE : soutient le garde-main ou la poignée verticale (paume tournée vers l'arme, jamais inversée)
+			local supportY = if hasVertGrip then -0.15 else -0.04
+			local lWrist = Vector3.new(-0.14, supportY - 0.09, hgZ + 0.18)
+			local lElbow = Vector3.new(-0.62, -0.58, 0.72)
+			addForearmSegment("LeftArm", lElbow, lWrist, 0.22, true)
+
+			if hasVertGrip then
+				-- Main gauche serrée proprement autour de la poignée verticale
+				addPart("LeftPalm", Vector3.new(0.075, 0.17, 0.16), gloveBaseColor, Enum.Material.Leather, CFrame.new(-0.075, supportY, hgZ + 0.02), "Arm")
+				addPart("LeftKnuckles", Vector3.new(0.035, 0.14, 0.09), knuckleColor, Enum.Material.SmoothPlastic, CFrame.new(-0.108, supportY, hgZ - 0.01), "Arm")
+				addPart("LeftFingers", Vector3.new(0.13, 0.16, 0.065), gloveBaseColor, Enum.Material.Leather, CFrame.new(0.0, supportY, hgZ - 0.07), "Arm")
+				addPart("LeftThumb", Vector3.new(0.055, 0.055, 0.15), gloveBaseColor, Enum.Material.Leather, CFrame.new(-0.085, 0.02, hgZ - 0.04), "Arm")
+			else
+				-- Paume sous le garde-main, pouce gauche en appui sur le côté gauche, doigts remontant à droite
+				addPart("LeftPalm", Vector3.new(0.17, 0.075, 0.20), gloveBaseColor, Enum.Material.Leather, CFrame.new(-0.02, -0.055, hgZ + 0.02), "Arm")
+				addPart("LeftKnuckles", Vector3.new(0.04, 0.11, 0.12), knuckleColor, Enum.Material.SmoothPlastic, CFrame.new(-0.105, -0.01, hgZ + 0.01), "Arm")
+				addPart("LeftFingers", Vector3.new(0.065, 0.13, 0.17), gloveBaseColor, Enum.Material.Leather, CFrame.new(0.10, 0.01, hgZ - 0.01), "Arm")
+				addPart("LeftThumb", Vector3.new(0.055, 0.055, 0.18), gloveBaseColor, Enum.Material.Leather, CFrame.new(-0.105, 0.08, hgZ - 0.06), "Arm")
+			end
 		end
 	end
 
@@ -420,6 +488,29 @@ function WeaponModelBuilder.Build(stats: WeaponStats, includeArms: boolean): Bui
 		Muzzle = muzzle,
 		Parts = parts,
 	}
+end
+
+function WeaponModelBuilder.BuildGrenadePreview(gStats: WeaponConfig.GrenadeStats): Model
+	local model = Instance.new("Model")
+	model.Name = "GrenadePreview_" .. gStats.Id
+
+	local body = createSubPart(model, "Body", Vector3.new(0.42, 0.56, 0.42), gStats.Color, Enum.Material.Metal)
+	body.CFrame = CFrame.new(0, 0, 0)
+
+	local band = createSubPart(model, "Band", Vector3.new(0.45, 0.10, 0.45), Color3.fromRGB(234, 136, 46), Enum.Material.SmoothPlastic)
+	band.CFrame = CFrame.new(0, 0.06, 0)
+
+	local neck = createSubPart(model, "Neck", Vector3.new(0.20, 0.16, 0.20), Color3.fromRGB(48, 52, 58), Enum.Material.Metal)
+	neck.CFrame = CFrame.new(0, 0.34, 0)
+
+	local spoon = createSubPart(model, "Spoon", Vector3.new(0.08, 0.42, 0.10), Color3.fromRGB(72, 76, 82), Enum.Material.Metal)
+	spoon.CFrame = CFrame.new(0.22, 0.14, 0) * CFrame.Angles(0, 0, math.rad(-14))
+
+	local ring = createSubPart(model, "PinRing", Vector3.new(0.14, 0.14, 0.04), Color3.fromRGB(210, 214, 220), Enum.Material.Metal)
+	ring.CFrame = CFrame.new(-0.16, 0.36, 0)
+
+	model.PrimaryPart = body
+	return model
 end
 
 function WeaponModelBuilder.ApplyTransform(

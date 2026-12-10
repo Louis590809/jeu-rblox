@@ -86,6 +86,18 @@ export type SoundPreset = {
 	RollOffMaxDistance: number?,
 }
 
+export type TastyCroustyStatePayload = {
+	Active: boolean,
+	Health: number,
+	MaxHealth: number,
+	BarricadeLevel: number,
+	TurretCount: number,
+	FryerLevel: number,
+	IncomePerSec: number,
+	PlayerWeaponTier: number,
+	Notice: string?,
+}
+
 local Modes: { [GameMode]: ModeDefinition } = {
 	TDM = {
 		Id = "TDM",
@@ -109,9 +121,9 @@ local Modes: { [GameMode]: ModeDefinition } = {
 	},
 	ZOMBIES = {
 		Id = "ZOMBIES",
-		DisplayName = "Mode Zombies (Survie)",
-		ShortName = "ZOMBIES",
-		Description = "Manches infinies, armes sur les murs. Chaque zombie tué devient Floko en Nike Tech !",
+		DisplayName = "Défense Tasty Crousty",
+		ShortName = "CROUSTY",
+		Description = "Protège le Tasty Crousty contre les vagues de Flokos. Construis barricades, tourelles et friteuses !",
 		ScoreLimit = 999,
 		DurationSeconds = 0,
 		RespawnDelay = 4.0,
@@ -351,6 +363,13 @@ local Sounds: { [string]: SoundPreset } = {
 }
 
 local GameConfig = {
+	Branding = {
+		GameTitle = "FLOKO WAR",
+		Subtitle = "A ROBLOX MILITARY SHOOTER",
+		-- Importez assets/floko-war-cover.png dans Asset Manager -> Images puis collez "rbxassetid://VOTRE_ID" ici
+		CoverImageId = "",
+	},
+
 	Modes = Modes,
 	Difficulties = Difficulties,
 	Teams = Teams,
@@ -369,9 +388,9 @@ local GameConfig = {
 	Zombies = {
 		StartingPoints = 500,
 		HitPoints = 10,
-		KillPoints = 60,
-		HeadshotPoints = 100,
-		WaveClearBonus = 150,
+		KillPoints = 65,
+		HeadshotPoints = 110,
+		WaveClearBonus = 200,
 		BaseCount = 6,
 		CountPerWave = 4,
 		MaxConcurrentAlive = 14,
@@ -383,10 +402,30 @@ local GameConfig = {
 		AttackDamage = 28,
 		AttackRange = 5.4,
 		AttackCooldown = 1.05,
-		IntermissionSeconds = 6,
+		IntermissionSeconds = 8,
 		KillXp = 45,
 		HeadshotXpBonus = 20,
-		WaveClearXp = 120,
+		WaveClearXp = 140,
+	},
+
+	TastyCrousty = {
+		CenterPosition = Vector3.new(0, 0, 0),
+		MaxHealth = 1500,
+		FlokoBaseDamage = 26,
+		FlokoAttackRange = 11.5,
+		BarricadeCosts = { 400, 900, 1600 },
+		BarricadeBonusMaxHp = { 250, 400, 600 },
+		BarbedWireDps = 18,
+		TurretCosts = { 650, 1100, 1650, 2300 },
+		TurretRange = 58,
+		TurretDamage = 34,
+		TurretFireInterval = 0.42,
+		FryerCosts = { 450, 950, 1700 },
+		FryerIncomePerSec = { 12, 28, 52 },
+		RepairCost = 350,
+		RepairAmount = 420,
+		WeaponUpgradeCosts = { 1200, 2400, 3800 },
+		WeaponDamageMultipliers = { 1.30, 1.65, 2.05 },
 	},
 
 	WallBuys = {
