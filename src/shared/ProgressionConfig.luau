@@ -9,6 +9,9 @@ export type ProgressionProfile = {
 	NextLevelXp: number,
 	ProgressRatio: number,
 	RankTitle: string,
+	FlokoCoins: number,
+	OwnedSkins: { [string]: boolean },
+	EquippedSkins: { [string]: string },
 	TotalKills: number,
 	TotalDeaths: number,
 	TotalHeadshots: number,
@@ -42,7 +45,7 @@ export type MasteryInfo = {
 local MAX_LEVEL = 55
 
 local RankBands: { { MinLevel: number, Title: string } } = {
-	{ MinLevel = 55, Title = "MARÉCHAL FLOCKO" },
+	{ MinLevel = 55, Title = "MARÉCHAL FLOKO" },
 	{ MinLevel = 50, Title = "GÉNÉRAL" },
 	{ MinLevel = 45, Title = "COLONEL" },
 	{ MinLevel = 39, Title = "COMMANDANT" },
@@ -95,6 +98,18 @@ local ProgressionConfig = {
 		MatchComplete = 250,
 		MatchWinBonus = 300,
 		MvpBonus = 200,
+	},
+	CoinRewards = {
+		StartingCoins = 250,
+		Kill = 25,
+		HeadshotBonus = 15,
+		ZombieKill = 12,
+		ZombieHeadshotBonus = 8,
+		WaveClearBase = 45,
+		WaveClearPerWave = 15,
+		MatchComplete = 80,
+		MatchWinBonus = 120,
+		MvpBonus = 60,
 	},
 }
 

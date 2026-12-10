@@ -53,6 +53,12 @@
         },
         "ZombiePointsUpdate": {
           "$className": "RemoteEvent"
+        },
+        "BuySkinRequest": {
+          "$className": "RemoteEvent"
+        },
+        "TastyCroustyUpdate": {
+          "$className": "RemoteEvent"
         }
       }
     },

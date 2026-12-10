@@ -5,6 +5,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 
 export type WeaponId = WeaponConfig.WeaponId
+export type WeaponSkinId = WeaponConfig.WeaponSkinId
 export type GrenadeId = WeaponConfig.GrenadeId
 export type MatchPhase = GameConfig.MatchPhase
 
@@ -14,6 +15,7 @@ export type Snapshot = {
 	MeleeId: WeaponId,
 	EquippedSlot: number,
 	WeaponId: WeaponId,
+	EquippedSkins: { [string]: WeaponSkinId },
 	MagAmmo: number,
 	ReserveAmmo: number,
 	IsReloading: boolean,
@@ -47,6 +49,7 @@ local currentSnapshot: Snapshot = {
 	MeleeId = defaultMelee,
 	EquippedSlot = 1,
 	WeaponId = defaultPrimary,
+	EquippedSkins = {},
 	MagAmmo = WeaponConfig.Weapons[defaultPrimary].MagazineSize,
 	ReserveAmmo = WeaponConfig.Weapons[defaultPrimary].MaxReserveAmmo,
 	IsReloading = false,

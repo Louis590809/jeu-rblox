@@ -85,11 +85,26 @@ export type GrenadeStats = {
 	Color: Color3,
 }
 
+export type WeaponSkinId = "DEFAULT" | "NIKE_TECH" | "DESERT_TAN" | "EMBER_STEEL" | "MULTICAM" | "CARBON_GOLD"
+
+export type WeaponSkin = {
+	Id: WeaponSkinId,
+	DisplayName: string,
+	Description: string,
+	PriceCoins: number,
+	PrimaryColor: Color3?,
+	AccentColor: Color3?,
+	PrimaryMaterial: Enum.Material?,
+	Reflectance: number?,
+}
+
 export type LoadoutPayload = {
 	PrimaryId: WeaponId,
 	SecondaryId: WeaponId,
 	MeleeId: WeaponId,
 	GrenadeId: GrenadeId,
+	PrimarySkinId: WeaponSkinId?,
+	SecondarySkinId: WeaponSkinId?,
 }
 
 export type CombatFeedbackPayload = {
@@ -774,11 +789,80 @@ local DefaultLoadout: LoadoutPayload = {
 	SecondaryId = "GLOCK19",
 	MeleeId = "KNIFE",
 	GrenadeId = "FRAG",
+	PrimarySkinId = "DEFAULT",
+	SecondarySkinId = "DEFAULT",
+}
+
+local Skins: { [WeaponSkinId]: WeaponSkin } = {
+	DEFAULT = {
+		Id = "DEFAULT",
+		DisplayName = "Standard",
+		Description = "Finition usine d'origine.",
+		PriceCoins = 0,
+	},
+	NIKE_TECH = {
+		Id = "NIKE_TECH",
+		DisplayName = "Tech Gris",
+		Description = "Gris chiné mat et garnitures noires assorties au survêtement Floko.",
+		PriceCoins = 350,
+		PrimaryColor = Color3.fromRGB(168, 174, 182),
+		AccentColor = Color3.fromRGB(24, 26, 30),
+		PrimaryMaterial = Enum.Material.SmoothPlastic,
+	},
+	DESERT_TAN = {
+		Id = "DESERT_TAN",
+		DisplayName = "Sable Tactique",
+		Description = "Revêtement sable FDE mat pour opérations urbaines.",
+		PriceCoins = 500,
+		PrimaryColor = Color3.fromRGB(178, 154, 114),
+		AccentColor = Color3.fromRGB(48, 44, 38),
+		PrimaryMaterial = Enum.Material.Metal,
+	},
+	EMBER_STEEL = {
+		Id = "EMBER_STEEL",
+		DisplayName = "Acier Braise",
+		Description = "Acier noirci à chaud avec accents orange braise FLOKO WAR.",
+		PriceCoins = 850,
+		PrimaryColor = Color3.fromRGB(34, 36, 40),
+		AccentColor = Color3.fromRGB(234, 128, 42),
+		PrimaryMaterial = Enum.Material.Metal,
+		Reflectance = 0.12,
+	},
+	MULTICAM = {
+		Id = "MULTICAM",
+		DisplayName = "Camo Opérateur",
+		Description = "Vert olive militaire et finitions terre cuite.",
+		PriceCoins = 1200,
+		PrimaryColor = Color3.fromRGB(92, 102, 74),
+		AccentColor = Color3.fromRGB(62, 56, 44),
+		PrimaryMaterial = Enum.Material.Metal,
+	},
+	CARBON_GOLD = {
+		Id = "CARBON_GOLD",
+		DisplayName = "Carbone Or",
+		Description = "Châssis carbone mat avec culasse et finitions or brossé.",
+		PriceCoins = 2000,
+		PrimaryColor = Color3.fromRGB(24, 26, 28),
+		AccentColor = Color3.fromRGB(224, 178, 62),
+		PrimaryMaterial = Enum.Material.Metal,
+		Reflectance = 0.22,
+	},
+}
+
+local SkinCatalog: { WeaponSkinId } = {
+	"DEFAULT",
+	"NIKE_TECH",
+	"DESERT_TAN",
+	"EMBER_STEEL",
+	"MULTICAM",
+	"CARBON_GOLD",
 }
 
 local WeaponConfig = {
 	Weapons = Weapons,
 	Grenades = Grenades,
+	Skins = Skins,
+	SkinCatalog = SkinCatalog,
 	PrimaryCatalog = PrimaryCatalog,
 	SecondaryCatalog = SecondaryCatalog,
 	MeleeCatalog = MeleeCatalog,
@@ -794,6 +878,16 @@ local WeaponConfig = {
 		SlideCameraDrop = -1.65,
 	},
 }
+
+function WeaponConfig.GetSkinById(skinId: string?): WeaponSkin
+	if typeof(skinId) == "string" then
+		local found = (Skins :: { [string]: WeaponSkin })[skinId]
+		if found ~= nil then
+			return found
+		end
+	end
+	return Skins.DEFAULT
+end
 
 function WeaponConfig.GetById(weaponId: string): WeaponStats?
 	local found = (Weapons :: { [string]: WeaponStats })[weaponId]

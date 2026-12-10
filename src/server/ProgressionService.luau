@@ -14,6 +14,9 @@ type ProgressionSyncPayload = ProgressionConfig.ProgressionSyncPayload
 
 type StoredRecord = {
 	TotalXp: number,
+	FlokoCoins: number,
+	OwnedSkins: { [string]: boolean },
+	EquippedSkins: { [string]: string },
 	TotalKills: number,
 	TotalDeaths: number,
 	TotalHeadshots: number,
@@ -55,6 +58,7 @@ local remotesFolder: Instance = ReplicatedStorage:FindFirstChild("Remotes") or (
 end)()
 
 local progressionUpdateRemote = ensureRemoteEvent(remotesFolder, "ProgressionUpdate")
+local buySkinRemote = ensureRemoteEvent(remotesFolder, "BuySkinRequest")
 
 local recordsByPlayer: { [Player]: StoredRecord } = {}
 local matchXpByPlayer: { [Player]: number } = {}
@@ -63,6 +67,9 @@ local dirtyPlayers: { [Player]: boolean } = {}
 local function makeFreshRecord(): StoredRecord
 	return {
 		TotalXp = 0,
+		FlokoCoins = ProgressionConfig.CoinRewards.StartingCoins,
+		OwnedSkins = { DEFAULT = true },
+		EquippedSkins = {},
 		TotalKills = 0,
 		TotalDeaths = 0,
 		TotalHeadshots = 0,
@@ -81,6 +88,24 @@ local function sanitizeLoadedData(raw: unknown): StoredRecord
 	local tbl = raw :: { [string]: unknown }
 	if typeof(tbl.TotalXp) == "number" then
 		record.TotalXp = math.max(0, math.floor(tbl.TotalXp))
+	end
+	if typeof(tbl.FlokoCoins) == "number" then
+		record.FlokoCoins = math.max(0, math.floor(tbl.FlokoCoins))
+	end
+	if typeof(tbl.OwnedSkins) == "table" then
+		for k, v in tbl.OwnedSkins :: { [unknown]: unknown } do
+			if typeof(k) == "string" and v == true then
+				record.OwnedSkins[k] = true
+			end
+		end
+	end
+	record.OwnedSkins.DEFAULT = true
+	if typeof(tbl.EquippedSkins) == "table" then
+		for k, v in tbl.EquippedSkins :: { [unknown]: unknown } do
+			if typeof(k) == "string" and typeof(v) == "string" then
+				record.EquippedSkins[k] = v
+			end
+		end
 	end
 	if typeof(tbl.TotalKills) == "number" then
 		record.TotalKills = math.max(0, math.floor(tbl.TotalKills))
@@ -117,6 +142,9 @@ local function buildProfile(record: StoredRecord): ProgressionProfile
 		NextLevelXp = nextXp,
 		ProgressRatio = ratio,
 		RankTitle = ProgressionConfig.GetRankTitle(level),
+		FlokoCoins = record.FlokoCoins,
+		OwnedSkins = table.clone(record.OwnedSkins),
+		EquippedSkins = table.clone(record.EquippedSkins),
 		TotalKills = record.TotalKills,
 		TotalDeaths = record.TotalDeaths,
 		TotalHeadshots = record.TotalHeadshots,
@@ -193,6 +221,9 @@ function ProgressionService.SavePlayer(player: Player): ()
 
 	local snapshot = {
 		TotalXp = record.TotalXp,
+		FlokoCoins = record.FlokoCoins,
+		OwnedSkins = table.clone(record.OwnedSkins),
+		EquippedSkins = table.clone(record.EquippedSkins),
 		TotalKills = record.TotalKills,
 		TotalDeaths = record.TotalDeaths,
 		TotalHeadshots = record.TotalHeadshots,
@@ -273,11 +304,14 @@ function ProgressionService.RecordKill(player: Player, weaponId: string, isHeads
 	dirtyPlayers[player] = true
 
 	local rewards = ProgressionConfig.Rewards
+	local coinRewards = ProgressionConfig.CoinRewards
 	local xp = rewards.Kill
+	local coins = coinRewards.Kill
 	local reasonParts: { string } = { "ÉLIMINATION" }
 
 	if isHeadshot then
 		xp += rewards.HeadshotBonus
+		coins += coinRewards.HeadshotBonus
 		table.insert(reasonParts, "TIR TÊTE")
 	end
 
@@ -289,9 +323,11 @@ function ProgressionService.RecordKill(player: Player, weaponId: string, isHeads
 	if streak >= 3 then
 		local streakBonus = math.min(rewards.StreakCapBonus, (streak - 2) * rewards.StreakStepBonus)
 		xp += streakBonus
+		coins += 10
 		table.insert(reasonParts, "SÉRIE x" .. tostring(streak))
 	end
 
+	record.FlokoCoins += coins
 	ProgressionService.AwardXp(player, xp, table.concat(reasonParts, " • "))
 end
 
@@ -310,9 +346,44 @@ function ProgressionService.RecordZombieKill(player: Player, weaponId: string, i
 	dirtyPlayers[player] = true
 
 	local zCfg = GameConfig.Zombies
+	local coinCfg = ProgressionConfig.CoinRewards
 	local xp = zCfg.KillXp + (if isHeadshot then zCfg.HeadshotXpBonus else 0)
-	local reason = if isHeadshot then "ZOMBIE • TIR TÊTE" else "ZOMBIE ÉLIMINÉ"
+	local coins = coinCfg.ZombieKill + (if isHeadshot then coinCfg.ZombieHeadshotBonus else 0)
+	record.FlokoCoins += coins
+	local reason = if isHeadshot then "FLOKO • TIR TÊTE" else "FLOKO ÉLIMINÉ"
 	ProgressionService.AwardXp(player, xp, reason)
+end
+
+function ProgressionService.AwardCoins(player: Player, amount: number): ()
+	local record = recordsByPlayer[player]
+	if record == nil then
+		record = makeFreshRecord()
+		recordsByPlayer[player] = record
+	end
+	local gained = math.max(0, math.round(amount))
+	if gained <= 0 then
+		return
+	end
+	record.FlokoCoins += gained
+	dirtyPlayers[player] = true
+	ProgressionService.SyncPlayer(player, nil)
+end
+
+function ProgressionService.RecordWaveClear(player: Player, waveNum: number, fryerLevel: number): ()
+	local coinCfg = ProgressionConfig.CoinRewards
+	local waveCoins = coinCfg.WaveClearBase + math.max(0, waveNum - 1) * coinCfg.WaveClearPerWave + fryerLevel * 20
+	local record = recordsByPlayer[player]
+	if record == nil then
+		record = makeFreshRecord()
+		recordsByPlayer[player] = record
+	end
+	record.FlokoCoins += waveCoins
+	dirtyPlayers[player] = true
+	ProgressionService.AwardXp(
+		player,
+		GameConfig.Zombies.WaveClearXp,
+		string.format("VAGUE %d RÉUSSIE (+%d FC)", waveNum, waveCoins)
+	)
 end
 
 function ProgressionService.RecordDeath(player: Player): ()
@@ -338,21 +409,60 @@ function ProgressionService.RecordMatchEnd(player: Player, won: boolean, isMvp: 
 	dirtyPlayers[player] = true
 
 	local rewards = ProgressionConfig.Rewards
+	local coinRewards = ProgressionConfig.CoinRewards
 	local totalBonus = rewards.MatchComplete
+	local totalCoins = coinRewards.MatchComplete
 	local reasons: { string } = { "FIN DE MATCH" }
 
 	if won then
 		totalBonus += rewards.MatchWinBonus
+		totalCoins += coinRewards.MatchWinBonus
 		table.insert(reasons, "VICTOIRE")
 	end
 	if isMvp then
 		totalBonus += rewards.MvpBonus
+		totalCoins += coinRewards.MvpBonus
 		table.insert(reasons, "MVP")
 	end
 
+	record.FlokoCoins += totalCoins
 	ProgressionService.AwardXp(player, totalBonus, table.concat(reasons, " • "))
 	task.spawn(ProgressionService.SavePlayer, player)
 end
+
+-- Achat / équipement autoritaire de skins d'armes en Floko Coins
+buySkinRemote.OnServerEvent:Connect(function(player: Player, rawWeaponId: unknown, rawSkinId: unknown)
+	if typeof(rawWeaponId) ~= "string" or typeof(rawSkinId) ~= "string" then
+		return
+	end
+	if WeaponConfig.GetById(rawWeaponId) == nil then
+		return
+	end
+
+	local skin = WeaponConfig.GetSkinById(rawSkinId)
+	if skin.Id ~= rawSkinId then
+		return
+	end
+
+	local record = recordsByPlayer[player]
+	if record == nil then
+		record = makeFreshRecord()
+		recordsByPlayer[player] = record
+	end
+
+	if record.OwnedSkins[skin.Id] ~= true then
+		if record.FlokoCoins < skin.PriceCoins then
+			ProgressionService.SyncPlayer(player, nil)
+			return
+		end
+		record.FlokoCoins -= skin.PriceCoins
+		record.OwnedSkins[skin.Id] = true
+	end
+
+	record.EquippedSkins[rawWeaponId] = skin.Id
+	dirtyPlayers[player] = true
+	ProgressionService.SyncPlayer(player, nil)
+end)
 
 -- Sauvegarde automatique périodique & à la fermeture du serveur
 task.spawn(function()

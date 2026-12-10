@@ -13,6 +13,7 @@ local GrenadeServer = require(script.Parent.GrenadeServer)
 local MatchRegistry = require(script.Parent.MatchRegistry)
 local ProgressionService = require(script.Parent.ProgressionService)
 local SpawnManager = require(script.Parent.SpawnManager)
+local TastyCroustyManager = require(script.Parent.TastyCroustyManager)
 local WallBuyManager = require(script.Parent.WallBuyManager)
 local ZombieManager = require(script.Parent.ZombieManager)
 
@@ -282,6 +283,7 @@ local function endMatch(winnerText: string, winnerTeam: TeamId): ()
 		BotManager.ClearAllBots()
 		ZombieManager.ClearAll()
 		WallBuyManager.ClearWallBuys()
+		TastyCroustyManager.Clear()
 		GrenadeServer.ClearAll()
 		for _, player in Players:GetPlayers() do
 			MatchRegistry.ClearZombiePointsForPlayer(player)
@@ -425,9 +427,11 @@ local function startMatch(mode: GameMode, totalCombatants: number, difficulty: B
 		BotManager.ClearAllBots()
 		ZombieManager.ClearAll()
 		WallBuyManager.SpawnWallBuys()
+		TastyCroustyManager.SpawnBase()
 		MatchRegistry.ResetAllZombiePoints()
 	else
 		WallBuyManager.ClearWallBuys()
+		TastyCroustyManager.Clear()
 		ZombieManager.ClearAll()
 
 		local botCount = math.max(1, MatchRegistry.TotalCombatants - #humanPlayers)
@@ -540,6 +544,15 @@ local function startMatch(mode: GameMode, totalCombatants: number, difficulty: B
 	end)
 end
 
+-- Initialisation de la base Tasty Crousty (si détruite par les Flokos -> fin de partie)
+TastyCroustyManager.Init(function()
+	return ZombieManager.GetAliveModels()
+end, function()
+	if MatchRegistry.Phase == "InProgress" and MatchRegistry.Mode == "ZOMBIES" then
+		endMatch("LE TASTY CROUSTY EST TOMBÉ — VAGUE " .. tostring(math.max(1, MatchRegistry.ZombieWave)), "Zombie")
+	end
+end)
+
 -- Gestion des manches Zombies & Points d'impact
 ZombieManager.Init(grenadeFXRemote, function(clearedWave: number)
 	local capturedToken = matchToken
@@ -547,10 +560,11 @@ ZombieManager.Init(grenadeFXRemote, function(clearedWave: number)
 		return
 	end
 
-	-- Récompense de fin de manche + réanimation des coéquipiers éliminés
+	-- Récompense de fin de manche (Cash + XP + Floko Coins) + réanimation des coéquipiers éliminés
+	local fryerLvl = TastyCroustyManager.GetFryerLevel()
 	for _, player in Players:GetPlayers() do
-		MatchRegistry.AddZombiePoints(player, GameConfig.Zombies.WaveClearBonus, "MANCHE " .. tostring(clearedWave))
-		ProgressionService.AwardXp(player, GameConfig.Zombies.WaveClearXp, "MANCHE " .. tostring(clearedWave) .. " SURVÉCUE")
+		MatchRegistry.AddZombiePoints(player, GameConfig.Zombies.WaveClearBonus, "VAGUE " .. tostring(clearedWave))
+		ProgressionService.RecordWaveClear(player, clearedWave, fryerLvl)
 
 		local char = player.Character
 		local hum = if char ~= nil then char:FindFirstChildOfClass("Humanoid") else nil
@@ -784,6 +798,7 @@ local function bindPlayer(player: Player): ()
 
 	matchStateRemote:FireClient(player, buildMatchStatePayload())
 	scoreboardRemote:FireClient(player, buildSortedScoreboard())
+	TastyCroustyManager.SyncToPlayer(player)
 end
 
 local function unbindPlayer(player: Player): ()

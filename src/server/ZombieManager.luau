@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local MatchRegistry = require(script.Parent.MatchRegistry)
 local SpawnManager = require(script.Parent.SpawnManager)
+local TastyCroustyManager = require(script.Parent.TastyCroustyManager)
 
 export type ZombieKind = "NikeTech" | "Crawler" | "Sprinter67" | "TastyCrousti"
 
@@ -777,23 +778,49 @@ local function stepZombie(zombie: ZombieRuntime, now: number, dt: number): ()
 	zombie.Humanoid.WalkSpeed = zombie.WalkSpeed
 
 	local targetChar, targetRoot = findNearestAlivePlayer(zombie.RootPart.Position)
-	if targetChar == nil or targetRoot == nil then
+	local playerDist = if targetRoot ~= nil then (targetRoot.Position - zombie.RootPart.Position).Magnitude else math.huge
+
+	-- Priorité : attaquer un joueur très proche (<= 17 studs), sinon foncer détruire le Tasty Crousty !
+	local attackTasty = TastyCroustyManager.IsActive() and (targetRoot == nil or playerDist > 17)
+	local goalPosition: Vector3
+	if attackTasty then
+		goalPosition = TastyCroustyManager.GetCenterPosition() + Vector3.new(0, 2, 0)
+		local tastyCfg = GameConfig.TastyCrousty
+		local planarDist = (
+			Vector3.new(goalPosition.X, 0, goalPosition.Z)
+			- Vector3.new(zombie.RootPart.Position.X, 0, zombie.RootPart.Position.Z)
+		).Magnitude
+
+		if planarDist <= tastyCfg.FlokoAttackRange then
+			zombie.Humanoid:Move(Vector3.zero)
+			if (now - zombie.LastAttackClock) >= cfg.AttackCooldown then
+				zombie.LastAttackClock = now
+				if grenadeFXRemote ~= nil then
+					grenadeFXRemote:FireAllClients("ZombieSwipe", zombie.RootPart.Position, 0, 0)
+				end
+				TastyCroustyManager.ApplyFlokoDamage(tastyCfg.FlokoBaseDamage + math.max(0, currentWave - 1) * 3)
+			end
+			return
+		end
+	elseif targetChar ~= nil and targetRoot ~= nil then
+		goalPosition = targetRoot.Position
+		if playerDist <= zombie.AttackRange and (now - zombie.LastAttackClock) >= cfg.AttackCooldown then
+			zombie.LastAttackClock = now
+			if grenadeFXRemote ~= nil then
+				grenadeFXRemote:FireAllClients("ZombieSwipe", zombie.RootPart.Position, 0, 0)
+			end
+			MatchRegistry.ApplyDamage(zombie.Model, targetChar, zombie.AttackDamage, "ZOMBIE_CLAW", false)
+		end
+	else
 		zombie.Humanoid:Move(Vector3.zero)
 		return
 	end
 
-	local dist = (targetRoot.Position - zombie.RootPart.Position).Magnitude
+	local dist = (goalPosition - zombie.RootPart.Position).Magnitude
 
-	if dist <= zombie.AttackRange and (now - zombie.LastAttackClock) >= cfg.AttackCooldown then
-		zombie.LastAttackClock = now
-		if grenadeFXRemote ~= nil then
-			grenadeFXRemote:FireAllClients("ZombieSwipe", zombie.RootPart.Position, 0, 0)
-		end
-		MatchRegistry.ApplyDamage(zombie.Model, targetChar, zombie.AttackDamage, "ZOMBIE_CLAW", false)
-	end
-
-	if dist <= 26 and hasDirectPathSight(zombie.Model, zombie.RootPart.Position + Vector3.new(0, 2, 0), targetRoot.Position + Vector3.new(0, 2, 0)) then
-		zombie.Humanoid:MoveTo(targetRoot.Position)
+	-- Déplacement : direct à courte portée si ligne de vue libre, sinon Pathfinding
+	if dist <= 26 and hasDirectPathSight(zombie.Model, zombie.RootPart.Position + Vector3.new(0, 2, 0), goalPosition + Vector3.new(0, 2, 0)) then
+		zombie.Humanoid:MoveTo(goalPosition)
 		return
 	end
 
@@ -811,7 +838,7 @@ local function stepZombie(zombie: ZombieRuntime, now: number, dt: number): ()
 
 	if now >= zombie.NextPathClock or zombie.WaypointIndex > #zombie.Waypoints then
 		zombie.NextPathClock = now + 1.25
-		computePathAsync(zombie, targetRoot.Position)
+		computePathAsync(zombie, goalPosition)
 	end
 
 	local wp = zombie.Waypoints[zombie.WaypointIndex]
@@ -824,7 +851,7 @@ local function stepZombie(zombie: ZombieRuntime, now: number, dt: number): ()
 			zombie.WaypointIndex += 1
 		end
 	else
-		zombie.Humanoid:MoveTo(targetRoot.Position)
+		zombie.Humanoid:MoveTo(goalPosition)
 	end
 end
 

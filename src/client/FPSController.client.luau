@@ -85,6 +85,7 @@ local defaultJumpHeight: number? = nil
 -- Viewmodel 3D détaillé
 local viewmodel: BuiltWeaponModel? = nil
 local viewmodelWeaponId: WeaponId? = nil
+local viewmodelSkinId: string? = nil
 local recoilKickZ = 0
 local boltKickZ = 0
 local meleeSlashAlpha = 0
@@ -120,20 +121,24 @@ local function destroyViewmodel(): ()
 		viewmodel.Container:Destroy()
 		viewmodel = nil
 		viewmodelWeaponId = nil
+		viewmodelSkinId = nil
 	end
 end
 
 local function ensureViewmodel(): BuiltWeaponModel
 	local stats = getCurrentWeapon()
-	if viewmodel ~= nil and viewmodelWeaponId == stats.Id then
+	local snap = FPSState.Get()
+	local activeSkin = snap.EquippedSkins[stats.Id] or "DEFAULT"
+	if viewmodel ~= nil and viewmodelWeaponId == stats.Id and viewmodelSkinId == activeSkin then
 		return viewmodel
 	end
 
 	destroyViewmodel()
-	local built = WeaponModelBuilder.Build(stats, true)
+	local built = WeaponModelBuilder.Build(stats, true, activeSkin)
 	built.Container.Parent = clientFxFolder
 	viewmodel = built
 	viewmodelWeaponId = stats.Id
+	viewmodelSkinId = activeSkin
 	return built
 end
 
