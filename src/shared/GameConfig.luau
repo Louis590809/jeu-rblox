@@ -4,6 +4,19 @@ export type GameMode = "TDM" | "FFA" | "ZOMBIES"
 export type BotDifficulty = "Recruit" | "Regular" | "Veteran"
 export type MatchPhase = "ModeSelect" | "Countdown" | "InProgress" | "MatchEnd"
 export type TeamId = "TaskForce" | "OpFor" | "FFA" | "Zombie"
+export type TeamPreference = "Auto" | "TaskForce" | "OpFor"
+
+export type LobbyTeamCountsPayload = {
+	TaskForce: number,
+	OpFor: number,
+	Auto: number,
+}
+
+export type TeamSwitchFeedbackPayload = {
+	Success: boolean,
+	Team: TeamId?,
+	Message: string?,
+}
 
 export type ModeDefinition = {
 	Id: GameMode,

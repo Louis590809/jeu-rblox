@@ -20,6 +20,9 @@ local ZombieManager = require(script.Parent.ZombieManager)
 type GameMode = GameConfig.GameMode
 type BotDifficulty = GameConfig.BotDifficulty
 type TeamId = GameConfig.TeamId
+type TeamPreference = GameConfig.TeamPreference
+type LobbyTeamCountsPayload = GameConfig.LobbyTeamCountsPayload
+type TeamSwitchFeedbackPayload = GameConfig.TeamSwitchFeedbackPayload
 type MatchStatePayload = GameConfig.MatchStatePayload
 type ScoreboardEntry = GameConfig.ScoreboardEntry
 type KillFeedPayload = GameConfig.KillFeedPayload
@@ -47,10 +50,14 @@ local remotesFolder: Instance = ReplicatedStorage:FindFirstChild("Remotes") or (
 end)()
 
 local bulletFXRemote = ensureRemoteEvent(remotesFolder, "BulletFX")
+local grenadeFXRemote = ensureRemoteEvent(remotesFolder, "GrenadeFX")
 local matchStateRemote = ensureRemoteEvent(remotesFolder, "MatchStateUpdate")
 local scoreboardRemote = ensureRemoteEvent(remotesFolder, "ScoreboardUpdate")
 local killFeedRemote = ensureRemoteEvent(remotesFolder, "KillFeedUpdate")
 local startMatchRemote = ensureRemoteEvent(remotesFolder, "StartMatchRequest")
+local selectTeamRemote = ensureRemoteEvent(remotesFolder, "SelectTeamRequest")
+local lobbyTeamsRemote = ensureRemoteEvent(remotesFolder, "LobbyTeamCountsUpdate")
+local teamSwitchFeedbackRemote = ensureRemoteEvent(remotesFolder, "TeamSwitchFeedback")
 
 local function ensureTeamInstance(name: string, brickColor: BrickColor): Team
 	local existing = TeamsService:FindFirstChild(name)
@@ -81,8 +88,37 @@ GrenadeServer.RegisterFlashHandler(function(pos: Vector3, radius: number, durati
 	ZombieManager.ApplyFlashbang(pos, radius, duration)
 end)
 
+local TEAM_SWITCH_COOLDOWN_SEC = 5.0
+
 local matchToken = 0
 local playerConnections: { [Player]: { RBXScriptConnection } } = {}
+local playerTeamPrefs: { [Player]: TeamPreference } = {}
+local lastTeamSwitchClock: { [Player]: number } = {}
+
+local function buildLobbyTeamCounts(): LobbyTeamCountsPayload
+	local tf = 0
+	local op = 0
+	local autoCount = 0
+	for _, plr in Players:GetPlayers() do
+		local pref = playerTeamPrefs[plr] or "Auto"
+		if pref == "TaskForce" then
+			tf += 1
+		elseif pref == "OpFor" then
+			op += 1
+		else
+			autoCount += 1
+		end
+	end
+	return {
+		TaskForce = tf,
+		OpFor = op,
+		Auto = autoCount,
+	}
+end
+
+local function broadcastLobbyTeamCounts(): ()
+	lobbyTeamsRemote:FireAllClients(buildLobbyTeamCounts())
+end
 
 local function getParticipantId(player: Player): string
 	return "player_" .. tostring(player.UserId)
@@ -401,16 +437,39 @@ local function startMatch(mode: GameMode, totalCombatants: number, difficulty: B
 	local humanPlayers = Players:GetPlayers()
 	local tfCount = 0
 	local opCount = 0
+	local maxHumansPerTeam = math.ceil(MatchRegistry.TotalCombatants / 2)
 
-	for idx, player in humanPlayers do
-		local teamId: TeamId
-		if mode == "TDM" then
-			teamId = if (idx % 2 == 1) then "TaskForce" else "OpFor"
-			if teamId == "TaskForce" then
+	local assignedTeams: { [Player]: TeamId } = {}
+	if mode == "TDM" then
+		local autoPlayers: { Player } = {}
+		for _, player in humanPlayers do
+			local pref = playerTeamPrefs[player] or "Auto"
+			if pref == "TaskForce" and tfCount < maxHumansPerTeam then
+				assignedTeams[player] = "TaskForce"
+				tfCount += 1
+			elseif pref == "OpFor" and opCount < maxHumansPerTeam then
+				assignedTeams[player] = "OpFor"
+				opCount += 1
+			else
+				table.insert(autoPlayers, player)
+			end
+		end
+
+		for _, player in autoPlayers do
+			if tfCount <= opCount then
+				assignedTeams[player] = "TaskForce"
 				tfCount += 1
 			else
+				assignedTeams[player] = "OpFor"
 				opCount += 1
 			end
+		end
+	end
+
+	for _, player in humanPlayers do
+		local teamId: TeamId
+		if mode == "TDM" then
+			teamId = assignedTeams[player] or "TaskForce"
 		elseif mode == "ZOMBIES" then
 			teamId = "TaskForce"
 		else
@@ -443,7 +502,7 @@ local function startMatch(mode: GameMode, totalCombatants: number, difficulty: B
 		TastyCroustyManager.Clear()
 		ZombieManager.ClearAll()
 
-		local botCount = math.max(1, MatchRegistry.TotalCombatants - #humanPlayers)
+		local botCount = math.max(0, MatchRegistry.TotalCombatants - #humanPlayers)
 		local botSpecs: { BotManager.BotSpec } = {}
 
 		for i = 1, botCount do
@@ -734,6 +793,10 @@ local function bindPlayer(player: Player): ()
 			local humanoid = character:WaitForChild("Humanoid", 5)
 			if humanoid ~= nil and humanoid:IsA("Humanoid") then
 				humanoid.Died:Connect(function()
+					if character:GetAttribute("SuppressTeamSwitchDeath") == true then
+						return
+					end
+
 					local pId = getParticipantId(player)
 					local entry = MatchRegistry.Participants[pId]
 					if entry ~= nil then
@@ -805,13 +868,18 @@ local function bindPlayer(player: Player): ()
 		broadcastScoreboard()
 	end
 
+	playerTeamPrefs[player] = playerTeamPrefs[player] or "Auto"
+
 	matchStateRemote:FireClient(player, buildMatchStatePayload())
 	scoreboardRemote:FireClient(player, buildSortedScoreboard())
 	TastyCroustyManager.SyncToPlayer(player)
+	broadcastLobbyTeamCounts()
 end
 
 local function unbindPlayer(player: Player): ()
 	ProgressionService.UnloadPlayer(player)
+	playerTeamPrefs[player] = nil
+	lastTeamSwitchClock[player] = nil
 
 	local conns = playerConnections[player]
 	if conns ~= nil then
@@ -826,6 +894,7 @@ local function unbindPlayer(player: Player): ()
 		MatchRegistry.Participants[pId] = nil
 		broadcastScoreboard()
 	end
+	broadcastLobbyTeamCounts()
 end
 
 Players.PlayerAdded:Connect(bindPlayer)
@@ -854,4 +923,102 @@ startMatchRemote.OnServerEvent:Connect(function(_player: Player, rawPayload: unk
 		else modeDef.DefaultCombatants
 
 	startMatch(modeDef.Id, combatants, diffDef.Id)
+end)
+
+selectTeamRemote.OnServerEvent:Connect(function(player: Player, rawChoice: unknown)
+	if typeof(rawChoice) ~= "string" then
+		return
+	end
+	if rawChoice ~= "Auto" and rawChoice ~= "TaskForce" and rawChoice ~= "OpFor" then
+		return
+	end
+	local choice = rawChoice :: TeamPreference
+
+	-- En lobby : enregistre la préférence et diffuse les compteurs
+	if MatchRegistry.Phase == "ModeSelect" then
+		playerTeamPrefs[player] = choice
+		broadcastLobbyTeamCounts()
+		return
+	end
+
+	-- En cours de partie (ou countdown) : changement d'équipe immédiat en MME uniquement
+	if (MatchRegistry.Phase ~= "InProgress" and MatchRegistry.Phase ~= "Countdown") or MatchRegistry.Mode ~= "TDM" then
+		return
+	end
+	if choice ~= "TaskForce" and choice ~= "OpFor" then
+		return
+	end
+	local targetTeam: TeamId = choice
+
+	local pId = getParticipantId(player)
+	local entry = MatchRegistry.Participants[pId]
+	if entry == nil or entry.Team == targetTeam then
+		return
+	end
+
+	local now = os.clock()
+	local lastSwitch = lastTeamSwitchClock[player] or 0
+	local remainingCooldown = TEAM_SWITCH_COOLDOWN_SEC - (now - lastSwitch)
+	if remainingCooldown > 0 then
+		teamSwitchFeedbackRemote:FireClient(player, {
+			Success = false,
+			Message = string.format("ATTENDS %dS", math.ceil(remainingCooldown)),
+		} :: TeamSwitchFeedbackPayload)
+		return
+	end
+
+	local maxHumansPerTeam = math.ceil(MatchRegistry.TotalCombatants / 2)
+	local targetHumanCount = 0
+	for _, pEntry in MatchRegistry.Participants do
+		if not pEntry.IsBot and pEntry.Team == targetTeam then
+			targetHumanCount += 1
+		end
+	end
+	if targetHumanCount >= maxHumansPerTeam then
+		teamSwitchFeedbackRemote:FireClient(player, {
+			Success = false,
+			Message = "ÉQUIPE COMPLÈTE",
+		} :: TeamSwitchFeedbackPayload)
+		return
+	end
+
+	lastTeamSwitchClock[player] = now
+	local oldTeam = entry.Team
+	entry.Team = targetTeam
+	playerTeamPrefs[player] = choice
+
+	-- Rééquilibre 1 bot du camp cible vers l'ancien camp si le camp cible dépasse en effectif total
+	local targetTotal = 0
+	local oldTotal = 0
+	for _, pEntry in MatchRegistry.Participants do
+		if pEntry.Team == targetTeam then
+			targetTotal += 1
+		elseif pEntry.Team == oldTeam then
+			oldTotal += 1
+		end
+	end
+	if targetTotal > oldTotal + 1 and (oldTeam == "TaskForce" or oldTeam == "OpFor") then
+		local movedBotId = BotManager.ReassignOneBotTeam(targetTeam, oldTeam)
+		if movedBotId ~= nil then
+			local botEntry = MatchRegistry.Participants[movedBotId]
+			if botEntry ~= nil then
+				botEntry.Team = oldTeam
+				botEntry.IsAlive = true
+			end
+		end
+	end
+
+	if player.Character ~= nil then
+		player.Character:SetAttribute("SuppressTeamSwitchDeath", true)
+	end
+	applyPlayerTeamObject(player, targetTeam)
+	task.spawn(spawnPlayerCharacter, player, targetTeam, matchToken)
+
+	broadcastScoreboard()
+	broadcastMatchState()
+	broadcastLobbyTeamCounts()
+	teamSwitchFeedbackRemote:FireClient(player, {
+		Success = true,
+		Team = targetTeam,
+	} :: TeamSwitchFeedbackPayload)
 end)

@@ -27,6 +27,9 @@ type GameMode = GameConfig.GameMode
 type BotDifficulty = GameConfig.BotDifficulty
 type MatchPhase = GameConfig.MatchPhase
 type TeamId = GameConfig.TeamId
+type TeamPreference = GameConfig.TeamPreference
+type LobbyTeamCountsPayload = GameConfig.LobbyTeamCountsPayload
+type TeamSwitchFeedbackPayload = GameConfig.TeamSwitchFeedbackPayload
 type MatchStatePayload = GameConfig.MatchStatePayload
 type ScoreboardEntry = GameConfig.ScoreboardEntry
 type KillFeedPayload = GameConfig.KillFeedPayload
@@ -50,6 +53,9 @@ local selectLoadoutRemote = remotesFolder:WaitForChild("SelectLoadout") :: Remot
 local progressionRemote = remotesFolder:WaitForChild("ProgressionUpdate") :: RemoteEvent
 local zombiePointsRemote = remotesFolder:WaitForChild("ZombiePointsUpdate") :: RemoteEvent
 local buySkinRemote = remotesFolder:WaitForChild("BuySkinRequest") :: RemoteEvent
+local selectTeamRemote = remotesFolder:WaitForChild("SelectTeamRequest") :: RemoteEvent
+local lobbyTeamsRemote = remotesFolder:WaitForChild("LobbyTeamCountsUpdate") :: RemoteEvent
+local teamSwitchFeedbackRemote = remotesFolder:WaitForChild("TeamSwitchFeedback") :: RemoteEvent
 
 for _, oldName in { "CoD_MatchHUD", "FlokoWar_MatchHUD", "FlockoWar_MatchHUD" } do
 	local existing = playerGui:FindFirstChild(oldName)
@@ -70,6 +76,9 @@ screenGui.Parent = playerGui
 local selectedMode: GameMode = "TDM"
 local selectedCombatants: number = 10
 local selectedDifficulty: BotDifficulty = "Regular"
+local selectedTeamPref: TeamPreference = "Auto"
+local lobbyTeamCounts: LobbyTeamCountsPayload = { TaskForce = 0, OpFor = 0, Auto = 1 }
+local isTeamSelectOpen = false
 local selectedLoadout: LoadoutPayload = {
 	PrimaryId = WeaponConfig.DefaultLoadout.PrimaryId,
 	SecondaryId = WeaponConfig.DefaultLoadout.SecondaryId,
@@ -287,20 +296,27 @@ local coinValueLbl = FlockoTheme.MakeLabel(
 coinValueLbl.Position = UDim2.fromOffset(208, 8)
 coinValueLbl.Size = UDim2.fromOffset(92, 28)
 
--- Dock bas-gauche : 3 cartes de mode côte à côte + options compactes
+-- Dock bas-gauche : choix d'équipe (MME) + options compactes + 3 cartes de mode
 local modeDock = Instance.new("Frame")
 modeDock.Name = "ModeDock"
 modeDock.AnchorPoint = Vector2.new(0, 1)
 modeDock.Position = UDim2.new(0, 36, 1, -30)
-modeDock.Size = UDim2.fromOffset(566, 134)
+modeDock.Size = UDim2.fromOffset(566, 174)
 modeDock.BackgroundTransparency = 1
 modeDock.ZIndex = 3
 modeDock.Parent = lobbyOverlay
 FlockoTheme.AttachResponsiveScale(modeDock)
 
+local teamRow = Instance.new("Frame")
+teamRow.Name = "TeamOptions"
+teamRow.Position = UDim2.fromOffset(0, 0)
+teamRow.Size = UDim2.new(1, 0, 0, 32)
+teamRow.BackgroundTransparency = 1
+teamRow.Parent = modeDock
+
 local optionsRow = Instance.new("Frame")
 optionsRow.Name = "QuickOptions"
-optionsRow.Position = UDim2.fromOffset(0, 0)
+optionsRow.Position = UDim2.fromOffset(0, 40)
 optionsRow.Size = UDim2.new(1, 0, 0, 34)
 optionsRow.BackgroundTransparency = 1
 optionsRow.Parent = modeDock
@@ -311,8 +327,41 @@ type StyledChoice = {
 }
 local countButtons: { [number]: StyledChoice } = {}
 local diffButtons: { [string]: StyledChoice } = {}
+local lobbyTeamButtons: { [TeamPreference]: StyledChoice } = {}
 
 local refreshLobbyVisuals: () -> ()
+
+local teamRowLabel = FlockoTheme.MakeLabel(teamRow, "CAMP", Fonts.Bold, 11, Colors.TextMuted)
+teamRowLabel.Position = UDim2.fromOffset(0, 0)
+teamRowLabel.Size = UDim2.fromOffset(46, 32)
+
+local lobbyTeamSpecs: { { Id: TeamPreference, Width: number, Label: string } } = {
+	{ Id = "Auto", Width = 104, Label = "AUTO" },
+	{ Id = "TaskForce", Width = 136, Label = "TF141" },
+	{ Id = "OpFor", Width = 136, Label = "OPFOR" },
+}
+local teamBtnX = 50
+for _, spec in lobbyTeamSpecs do
+	local btn = Instance.new("TextButton")
+	btn.Name = "Team_" .. spec.Id
+	btn.Position = UDim2.fromOffset(teamBtnX, 0)
+	btn.Size = UDim2.fromOffset(spec.Width, 30)
+	btn.Font = Fonts.Bold
+	btn.TextSize = 12
+	btn.TextColor3 = Colors.TextSecondary
+	btn.Text = spec.Label
+	btn.Parent = teamRow
+	local st = FlockoTheme.StyleButton(btn, "Default", "Bottom")
+	lobbyTeamButtons[spec.Id] = { Btn = btn, Style = st }
+	teamBtnX += spec.Width + 6
+
+	btn.MouseButton1Click:Connect(function()
+		selectedTeamPref = spec.Id
+		AudioManager.Play2D("Equip")
+		selectTeamRemote:FireServer(spec.Id)
+		refreshLobbyVisuals()
+	end)
+end
 
 local countX = 0
 for _, countVal in GameConfig.CombatantOptions do
@@ -376,7 +425,7 @@ local modeCardsSpec: { { Id: GameMode, Tag: string, Title: string, Meta: string 
 for idx, spec in modeCardsSpec do
 	local btn = Instance.new("TextButton")
 	btn.Name = "Mode_" .. spec.Id
-	btn.Position = UDim2.fromOffset((idx - 1) * 190, 46)
+	btn.Position = UDim2.fromOffset((idx - 1) * 190, 86)
 	btn.Size = UDim2.fromOffset(180, 86)
 	btn.Text = ""
 	btn.Parent = modeDock
@@ -455,7 +504,35 @@ end)
 
 refreshLobbyVisuals = function(): ()
 	local isCrousty = (selectedMode == "ZOMBIES")
+	local isTdm = (selectedMode == "TDM")
+	teamRow.Visible = isTdm
 	optionsRow.Visible = not isCrousty
+
+	local autoItem = lobbyTeamButtons["Auto"]
+	if autoItem ~= nil then
+		local active = (selectedTeamPref == "Auto")
+		autoItem.Style.SetActive(active)
+		autoItem.Btn.TextColor3 = if active then Colors.Accent else Colors.TextSecondary
+		autoItem.Btn.Text = if lobbyTeamCounts.Auto > 0
+			then string.format("AUTO • %d", lobbyTeamCounts.Auto)
+			else "AUTO"
+	end
+
+	local tfItem = lobbyTeamButtons["TaskForce"]
+	if tfItem ~= nil then
+		local active = (selectedTeamPref == "TaskForce")
+		tfItem.Style.SetActive(active)
+		tfItem.Btn.TextColor3 = if active then Colors.TeamTaskForce else Colors.TextSecondary
+		tfItem.Btn.Text = string.format("TF141 • %d", lobbyTeamCounts.TaskForce)
+	end
+
+	local opItem = lobbyTeamButtons["OpFor"]
+	if opItem ~= nil then
+		local active = (selectedTeamPref == "OpFor")
+		opItem.Style.SetActive(active)
+		opItem.Btn.TextColor3 = if active then Colors.TeamOpFor else Colors.TextSecondary
+		opItem.Btn.Text = string.format("OPFOR • %d", lobbyTeamCounts.OpFor)
+	end
 
 	for modeId, item in modeButtons do
 		local active = (selectedMode == modeId)
@@ -1013,7 +1090,12 @@ for _, cat in arsenalCategories do
 	end)
 end
 
+local setTeamSelectOpen: (boolean) -> ()
+
 local function setArsenalOpen(open: boolean): ()
+	if open and isTeamSelectOpen then
+		setTeamSelectOpen(false)
+	end
 	isArsenalOpen = open
 	arsenalPanel.Visible = open
 	playTabStyle.SetActive(not open)
@@ -1100,12 +1182,18 @@ countdownNumberLabel.Size = UDim2.new(1, 0, 0, 60)
 local scoreBar = Instance.new("Frame")
 scoreBar.Name = "FlokoScoreBar"
 scoreBar.Position = UDim2.fromOffset(26, 20)
-scoreBar.Size = UDim2.fromOffset(264, 72)
+scoreBar.Size = UDim2.fromOffset(264, 92)
 scoreBar.BackgroundTransparency = 1
 scoreBar.BorderSizePixel = 0
 scoreBar.Visible = false
 scoreBar.Parent = screenGui
 FlockoTheme.AttachResponsiveScale(scoreBar)
+
+local teamSwitchHint = FlockoTheme.MakeLabel(scoreBar, "[T] CHANGER D'ÉQUIPE", Fonts.Bold, 11, Colors.TextMuted)
+teamSwitchHint.Position = UDim2.fromOffset(10, 72)
+teamSwitchHint.Size = UDim2.fromOffset(170, 16)
+teamSwitchHint.TextStrokeTransparency = 0.55
+teamSwitchHint.Visible = false
 
 local scoreBarAccent = FlockoTheme.AddAccentBar(scoreBar, "Left", 3, Colors.TeamTaskForce)
 
@@ -1694,6 +1782,163 @@ matchEndMvp.Position = UDim2.fromOffset(0, 52)
 matchEndMvp.Size = UDim2.new(1, 0, 0, 20)
 
 -- ============================================================
+-- 7B. SÉLECTEUR D'ÉQUIPE EN COURS DE PARTIE (TOUCHE T, MME)
+-- ============================================================
+local teamSwitchPanel = Instance.new("Frame")
+teamSwitchPanel.Name = "TeamSwitchPanel"
+teamSwitchPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+teamSwitchPanel.Position = UDim2.fromScale(0.5, 0.5)
+teamSwitchPanel.Size = UDim2.fromOffset(500, 246)
+teamSwitchPanel.Visible = false
+teamSwitchPanel.ZIndex = 22
+teamSwitchPanel.Parent = screenGui
+FlockoTheme.StyleSurface(teamSwitchPanel, 0.08, Colors.BorderStrong, 0.4)
+FlockoTheme.AttachResponsiveScale(teamSwitchPanel)
+
+FlockoTheme.AddAccentBar(teamSwitchPanel, "Top", 3, Colors.Accent)
+
+local tsHeaderTitle = FlockoTheme.MakeLabel(teamSwitchPanel, "CHANGER D'ÉQUIPE", Fonts.Display, 26, Colors.TextPrimary)
+tsHeaderTitle.Position = UDim2.fromOffset(20, 14)
+tsHeaderTitle.Size = UDim2.fromOffset(280, 30)
+
+local tsCloseBtn = Instance.new("TextButton")
+tsCloseBtn.Name = "CloseTeamSwitch"
+tsCloseBtn.AnchorPoint = Vector2.new(1, 0)
+tsCloseBtn.Position = UDim2.new(1, -18, 0, 14)
+tsCloseBtn.Size = UDim2.fromOffset(96, 28)
+tsCloseBtn.Font = Fonts.Bold
+tsCloseBtn.TextSize = 11
+tsCloseBtn.TextColor3 = Colors.TextSecondary
+tsCloseBtn.Text = "[T] FERMER"
+tsCloseBtn.Parent = teamSwitchPanel
+FlockoTheme.StyleButton(tsCloseBtn, "Default", "Bottom")
+
+FlockoTheme.AddHairline(teamSwitchPanel, UDim2.fromOffset(20, 52), UDim2.new(1, -40, 0, 1), Colors.Border, 0.35)
+
+type TeamCardUI = {
+	Btn: TextButton,
+	Style: FlockoTheme.ProButtonStyle,
+	CountLbl: TextLabel,
+	StatusLbl: TextLabel,
+}
+local teamSwitchCards: { [string]: TeamCardUI } = {}
+
+local function buildTeamSwitchCard(teamId: TeamId, xOffset: number, accentColor: Color3, displayName: string): TeamCardUI
+	local cardBtn = Instance.new("TextButton")
+	cardBtn.Name = "Switch_" .. teamId
+	cardBtn.Position = UDim2.fromOffset(xOffset, 66)
+	cardBtn.Size = UDim2.fromOffset(222, 132)
+	cardBtn.Text = ""
+	cardBtn.Parent = teamSwitchPanel
+	local st = FlockoTheme.StyleButton(cardBtn, "Default", "Top")
+
+	FlockoTheme.AddAccentBar(cardBtn, "Top", 3, accentColor)
+
+	local nameLbl = FlockoTheme.MakeLabel(cardBtn, displayName, Fonts.Display, 24, accentColor)
+	nameLbl.Position = UDim2.fromOffset(14, 16)
+	nameLbl.Size = UDim2.new(1, -28, 0, 28)
+
+	local countLbl = FlockoTheme.MakeLabel(cardBtn, "0 JOUEURS  •  0 BOTS", Fonts.Bold, 12, Colors.TextPrimary)
+	countLbl.Position = UDim2.fromOffset(14, 52)
+	countLbl.Size = UDim2.new(1, -28, 0, 18)
+
+	local statusLbl = FlockoTheme.MakeLabel(cardBtn, "REJOINDRE", Fonts.Bold, 12, Colors.TextSecondary)
+	statusLbl.Position = UDim2.fromOffset(14, 98)
+	statusLbl.Size = UDim2.new(1, -28, 0, 18)
+
+	cardBtn.MouseButton1Click:Connect(function()
+		if getLocalTeam() == teamId then
+			return
+		end
+		AudioManager.Play2D("Equip")
+		selectTeamRemote:FireServer(teamId)
+	end)
+
+	return {
+		Btn = cardBtn,
+		Style = st,
+		CountLbl = countLbl,
+		StatusLbl = statusLbl,
+	}
+end
+
+teamSwitchCards["TaskForce"] = buildTeamSwitchCard("TaskForce", 20, Colors.TeamTaskForce, "TASK FORCE 141")
+teamSwitchCards["OpFor"] = buildTeamSwitchCard("OpFor", 258, Colors.TeamOpFor, "OPFOR")
+
+local tsFeedbackLbl = FlockoTheme.MakeLabel(
+	teamSwitchPanel,
+	"Respawn immédiat — aucune mort comptabilisée",
+	Fonts.Body,
+	12,
+	Colors.TextMuted,
+	Enum.TextXAlignment.Center
+)
+tsFeedbackLbl.Position = UDim2.fromOffset(20, 210)
+tsFeedbackLbl.Size = UDim2.new(1, -40, 0, 20)
+
+local function refreshTeamSwitchPanel(): ()
+	local myTeam = getLocalTeam()
+	local maxHumansPerTeam = math.ceil((if latestMatchState ~= nil then latestMatchState.TotalCombatants else 10) / 2)
+
+	local humans = { TaskForce = 0, OpFor = 0 }
+	local bots = { TaskForce = 0, OpFor = 0 }
+	for _, entry in latestScoreboard do
+		if entry.Team == "TaskForce" or entry.Team == "OpFor" then
+			if entry.IsBot then
+				bots[entry.Team] += 1
+			else
+				humans[entry.Team] += 1
+			end
+		end
+	end
+
+	for _, tId in { "TaskForce", "OpFor" } do
+		local card = teamSwitchCards[tId]
+		if card ~= nil then
+			local hCount = humans[tId]
+			local bCount = bots[tId]
+			local isMine = (myTeam == tId)
+			local isFull = (not isMine and hCount >= maxHumansPerTeam)
+
+			card.CountLbl.Text = string.format("%d/%d JOUEURS  •  %d BOTS", hCount, maxHumansPerTeam, bCount)
+			card.Style.SetActive(isMine)
+
+			if isMine then
+				card.StatusLbl.Text = "CAMP ACTUEL"
+				card.StatusLbl.TextColor3 = Colors.Accent
+			elseif isFull then
+				card.StatusLbl.Text = "ÉQUIPE COMPLÈTE"
+				card.StatusLbl.TextColor3 = Colors.Danger
+			else
+				card.StatusLbl.Text = "REJOINDRE"
+				card.StatusLbl.TextColor3 = Colors.TextPrimary
+			end
+		end
+	end
+end
+
+setTeamSelectOpen = function(open: boolean): ()
+	if open and isArsenalOpen then
+		setArsenalOpen(false)
+	end
+	isTeamSelectOpen = open
+	teamSwitchPanel.Visible = open
+	if open then
+		tsFeedbackLbl.Text = "Respawn immédiat — aucune mort comptabilisée"
+		tsFeedbackLbl.TextColor3 = Colors.TextMuted
+		refreshTeamSwitchPanel()
+	end
+	local snap = FPSState.Get()
+	snap.IsTeamSelectOpen = open
+	FPSState.Notify()
+end
+
+tsCloseBtn.MouseButton1Click:Connect(function()
+	AudioManager.Play2D("Equip")
+	setTeamSelectOpen(false)
+end)
+
+-- ============================================================
 -- 8. SYNCHRONISATION SERVEUR & ENTRÉES
 -- ============================================================
 local function refreshProfilePill(): ()
@@ -1720,13 +1965,24 @@ local function updateVisibilityAndHUD(state: MatchStatePayload): ()
 	if inLobby then
 		modeDock.Visible = not isArsenalOpen
 		playDock.Visible = not isArsenalOpen
-	elseif phase == "MatchEnd" and isArsenalOpen then
-		setArsenalOpen(false)
+		if isTeamSelectOpen then
+			setTeamSelectOpen(false)
+		end
+	elseif phase == "MatchEnd" then
+		if isArsenalOpen then
+			setArsenalOpen(false)
+		end
+		if isTeamSelectOpen then
+			setTeamSelectOpen(false)
+		end
+	elseif state.Mode ~= "TDM" and isTeamSelectOpen then
+		setTeamSelectOpen(false)
 	end
 
 	local showIntermission = (phase == "InProgress" and state.Mode == "ZOMBIES" and state.WaveIntermission > 0)
 	countdownBanner.Visible = (phase == "Countdown" or showIntermission)
 	scoreBar.Visible = (phase == "InProgress" or phase == "Countdown")
+	teamSwitchHint.Visible = scoreBar.Visible and (state.Mode == "TDM")
 	matchEndBanner.Visible = (phase == "MatchEnd")
 
 	local shouldShowScoreboard = false
@@ -1735,7 +1991,7 @@ local function updateVisibilityAndHUD(state: MatchStatePayload): ()
 		shouldShowScoreboard = true
 	else
 		scoreboardRoot.Position = UDim2.fromScale(0.5, 0.5)
-		shouldShowScoreboard = isTabHeld and not isArsenalOpen and (phase == "InProgress" or phase == "Countdown")
+		shouldShowScoreboard = isTabHeld and not isArsenalOpen and not isTeamSelectOpen and (phase == "InProgress" or phase == "Countdown")
 	end
 	scoreboardRoot.Visible = shouldShowScoreboard
 
@@ -1847,6 +2103,9 @@ local function updateVisibilityAndHUD(state: MatchStatePayload): ()
 	if scoreboardRoot.Visible then
 		renderScoreboard()
 	end
+	if isTeamSelectOpen then
+		refreshTeamSwitchPanel()
+	end
 end
 
 progressionRemote.OnClientEvent:Connect(function(rawPayload: unknown)
@@ -1952,10 +2211,48 @@ killFeedRemote.OnClientEvent:Connect(function(rawPayload: unknown)
 	pushKillFeedItem(rawPayload :: KillFeedPayload)
 end)
 
+lobbyTeamsRemote.OnClientEvent:Connect(function(rawPayload: unknown)
+	if typeof(rawPayload) ~= "table" then
+		return
+	end
+	local payload = rawPayload :: LobbyTeamCountsPayload
+	lobbyTeamCounts = {
+		TaskForce = if typeof(payload.TaskForce) == "number" then payload.TaskForce else 0,
+		OpFor = if typeof(payload.OpFor) == "number" then payload.OpFor else 0,
+		Auto = if typeof(payload.Auto) == "number" then payload.Auto else 0,
+	}
+	refreshLobbyVisuals()
+end)
+
+teamSwitchFeedbackRemote.OnClientEvent:Connect(function(rawPayload: unknown)
+	if typeof(rawPayload) ~= "table" then
+		return
+	end
+	local payload = rawPayload :: TeamSwitchFeedbackPayload
+	if payload.Success then
+		if payload.Team == "TaskForce" or payload.Team == "OpFor" then
+			selectedTeamPref = payload.Team
+		end
+		setTeamSelectOpen(false)
+		if latestMatchState ~= nil then
+			updateVisibilityAndHUD(latestMatchState)
+		end
+	elseif typeof(payload.Message) == "string" and payload.Message ~= "" then
+		tsFeedbackLbl.Text = payload.Message
+		tsFeedbackLbl.TextColor3 = Colors.Danger
+	end
+end)
+
+localPlayer:GetAttributeChangedSignal("MatchTeam"):Connect(function()
+	if latestMatchState ~= nil then
+		updateVisibilityAndHUD(latestMatchState)
+	end
+end)
+
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 	if input.KeyCode == Enum.KeyCode.Tab then
 		isTabHeld = true
-		if (currentPhase == "InProgress" or currentPhase == "Countdown") and not isArsenalOpen then
+		if (currentPhase == "InProgress" or currentPhase == "Countdown") and not isArsenalOpen and not isTeamSelectOpen then
 			scoreboardRoot.Visible = true
 			if scoreboardDirty then
 				renderScoreboard()
@@ -1967,6 +2264,11 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		if currentPhase == "InProgress" or currentPhase == "Countdown" or currentPhase == "ModeSelect" then
 			AudioManager.Play2D("Equip")
 			setArsenalOpen(not isArsenalOpen)
+		end
+	elseif input.KeyCode == Enum.KeyCode.T and not gameProcessed then
+		if (currentPhase == "InProgress" or currentPhase == "Countdown") and latestMatchState ~= nil and latestMatchState.Mode == "TDM" then
+			AudioManager.Play2D("Equip")
+			setTeamSelectOpen(not isTeamSelectOpen)
 		end
 	end
 end)
@@ -1984,7 +2286,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 	local char = localPlayer.Character
 	local hum = if char ~= nil then char:FindFirstChildOfClass("Humanoid") else nil
 	local isDeadInMatch = (currentPhase == "InProgress") and (char == nil or hum == nil or hum.Health <= 0)
-	respawnBanner.Visible = isDeadInMatch and not isArsenalOpen
+	respawnBanner.Visible = isDeadInMatch and not isArsenalOpen and not isTeamSelectOpen
 
 	if isArsenalOpen then
 		WeaponViewport.StepRotation(mainPreviewHandle, dt, 0.55)

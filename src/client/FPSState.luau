@@ -34,6 +34,7 @@ export type Snapshot = {
 	IsSliding: boolean,
 	MatchPhase: MatchPhase,
 	IsArsenalOpen: boolean,
+	IsTeamSelectOpen: boolean,
 }
 
 export type Listener = (snapshot: Snapshot) -> ()
@@ -68,6 +69,7 @@ local currentSnapshot: Snapshot = {
 	IsSliding = false,
 	MatchPhase = "ModeSelect",
 	IsArsenalOpen = false,
+	IsTeamSelectOpen = false,
 }
 
 local listeners: { Listener } = {}

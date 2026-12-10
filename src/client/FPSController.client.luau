@@ -98,9 +98,13 @@ local function getCurrentWeapon(): WeaponStats
 	return WeaponConfig.Weapons[snap.WeaponId]
 end
 
+local function isAnyMenuOpen(snap: FPSState.Snapshot): boolean
+	return snap.IsArsenalOpen or snap.IsTeamSelectOpen
+end
+
 local function isGameplayActive(): boolean
 	local snap = FPSState.Get()
-	return snap.MatchPhase == "InProgress" and not snap.IsArsenalOpen
+	return snap.MatchPhase == "InProgress" and not isAnyMenuOpen(snap)
 end
 
 local function getAliveCharacterAndHumanoid(): (Model?, Humanoid?, BasePart?)
@@ -425,7 +429,7 @@ end
 
 local function switchWeaponSlot(slotIndex: number): ()
 	local snap = FPSState.Get()
-	if snap.IsArsenalOpen then
+	if isAnyMenuOpen(snap) then
 		return
 	end
 	if snap.MatchPhase ~= "InProgress" and snap.MatchPhase ~= "Countdown" then
@@ -704,11 +708,12 @@ local function updateFrame(dt: number): ()
 			end
 		end
 
-		local isMoving = humanoid.MoveDirection.Magnitude > 0.1 and not snap.IsArsenalOpen
+		local menuOpen = isAnyMenuOpen(snap)
+		local isMoving = humanoid.MoveDirection.Magnitude > 0.1 and not menuOpen
 		local wantsAds = isAdsHeld
 			and not snap.IsReloading
 			and not isSliding
-			and not snap.IsArsenalOpen
+			and not menuOpen
 			and (stats.Category ~= "Melee")
 		local canSprint = isSprintHeld
 			and isMoving
@@ -719,7 +724,7 @@ local function updateFrame(dt: number): ()
 
 		snap.IsSprinting = canSprint
 
-		if snap.IsArsenalOpen then
+		if menuOpen then
 			humanoid.WalkSpeed = 0
 		elseif not isSliding then
 			if wantsAds then
@@ -761,7 +766,7 @@ local function updateFrame(dt: number): ()
 		camera.FieldOfView += (desiredFov - camera.FieldOfView) * math.min(1, dt * 16)
 
 		local sensMult = 1 + (stats.AdsSensitivityMultiplier - 1) * snap.AdsAlpha
-		UserInputService.MouseDeltaSensitivity = if snap.IsArsenalOpen then 1 else sensMult
+		UserInputService.MouseDeltaSensitivity = if menuOpen then 1 else sensMult
 
 		if isFireHeld and stats.FireMode == "Auto" then
 			tryFireOnce()
@@ -894,7 +899,7 @@ end
 local function applyCameraLockForPhase(): ()
 	local snap = FPSState.Get()
 	local phase = snap.MatchPhase
-	if (phase == "Countdown" or phase == "InProgress") and not snap.IsArsenalOpen then
+	if (phase == "Countdown" or phase == "InProgress") and not isAnyMenuOpen(snap) then
 		local character = localPlayer.Character
 		if character ~= nil then
 			localPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
@@ -948,6 +953,7 @@ matchStateRemote.OnClientEvent:Connect(function(rawPayload: unknown)
 		snap.MatchPhase = payload.Phase
 		if payload.Phase == "ModeSelect" or payload.Phase == "MatchEnd" then
 			snap.IsArsenalOpen = false
+			snap.IsTeamSelectOpen = false
 		end
 		FPSState.Notify()
 		applyCameraLockForPhase()
@@ -956,7 +962,7 @@ end)
 
 FPSState.Subscribe(function(snap)
 	if (snap.MatchPhase == "InProgress" or snap.MatchPhase == "Countdown") and localPlayer.Character ~= nil then
-		if snap.IsArsenalOpen then
+		if isAnyMenuOpen(snap) then
 			localPlayer.CameraMode = Enum.CameraMode.Classic
 			UserInputService.MouseIconEnabled = true
 			isFireHeld = false

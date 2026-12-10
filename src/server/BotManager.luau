@@ -1004,4 +1004,29 @@ function BotManager.GetAllModels(): { Model }
 	return list
 end
 
+function BotManager.ReassignOneBotTeam(fromTeam: TeamId, toTeam: TeamId): string?
+	local candidate: BotRuntime? = nil
+	for _, bot in activeBots do
+		if bot.Spec.Team == fromTeam then
+			if bot.IsDead then
+				candidate = bot
+				break
+			elseif candidate == nil then
+				candidate = bot
+			end
+		end
+	end
+
+	if candidate == nil then
+		return nil
+	end
+
+	candidate.Spec.Team = toTeam
+	candidate.RespawnToken += 1
+	candidate.TargetModel = nil
+	candidate.IsDead = false
+	spawnBotBody(candidate)
+	return candidate.Spec.Id
+end
+
 return BotManager
