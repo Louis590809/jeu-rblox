@@ -70,6 +70,7 @@ local selectedDifficulty: BotDifficulty = "Regular"
 local selectedLoadout: LoadoutPayload = {
 	PrimaryId = WeaponConfig.DefaultLoadout.PrimaryId,
 	SecondaryId = WeaponConfig.DefaultLoadout.SecondaryId,
+	MeleeId = WeaponConfig.DefaultLoadout.MeleeId,
 	GrenadeId = WeaponConfig.DefaultLoadout.GrenadeId,
 }
 local selectedArsenalCategory = "AssaultRifle"
@@ -571,6 +572,7 @@ local arsenalCategories = {
 	{ Id = "Sniper", Label = "Fusils de précision" },
 	{ Id = "Shotgun", Label = "Fusils à pompe" },
 	{ Id = "Pistol", Label = "Armes de poing" },
+	{ Id = "Melee", Label = "Couteaux" },
 	{ Id = "Grenades", Label = "Grenades" },
 }
 
@@ -594,8 +596,9 @@ itemsLayout.Parent = itemsScroll
 local function updateLoadoutSummaries(): ()
 	local pName = WeaponConfig.Weapons[selectedLoadout.PrimaryId].DisplayName
 	local sName = WeaponConfig.Weapons[selectedLoadout.SecondaryId].DisplayName
+	local mName = WeaponConfig.Weapons[selectedLoadout.MeleeId].DisplayName
 	local gName = WeaponConfig.Grenades[selectedLoadout.GrenadeId].DisplayName
-	local text = string.format("[1] %s   |   [2] %s   |   [G] %s", pName, sName, gName)
+	local text = string.format("[1] %s   |   [2] %s   |   [3] %s   |   [G] %s", pName, sName, mName, gName)
 	classSummaryText.Text = text
 	activeClassLabel.Text = "CLASSE :  " .. text .. "   (APPLIQUÉ AU PROCHAIN DÉPLOIEMENT)"
 end
@@ -712,11 +715,18 @@ local function renderArsenalItems(): ()
 		return
 	end
 
-	local pool = if selectedArsenalCategory == "Pistol" then WeaponConfig.SecondaryCatalog else WeaponConfig.PrimaryCatalog
+	local pool = if selectedArsenalCategory == "Pistol"
+		then WeaponConfig.SecondaryCatalog
+		elseif selectedArsenalCategory == "Melee" then WeaponConfig.MeleeCatalog
+		else WeaponConfig.PrimaryCatalog
 	for _, wId in pool do
 		local stats = WeaponConfig.Weapons[wId]
 		if stats.Category == selectedArsenalCategory then
-			local isEquipped = (selectedLoadout.PrimaryId == wId or selectedLoadout.SecondaryId == wId)
+			local isEquipped = (
+				selectedLoadout.PrimaryId == wId
+				or selectedLoadout.SecondaryId == wId
+				or selectedLoadout.MeleeId == wId
+			)
 			local reqLevel = ProgressionConfig.GetUnlockLevel(wId)
 			local isUnlocked = ProgressionConfig.IsItemUnlocked(currentProfile.Level, wId)
 			local wKills = currentProfile.WeaponKills[wId] or 0
@@ -737,6 +747,7 @@ local function renderArsenalItems(): ()
 
 			local badgeText = if not isUnlocked
 				then string.format("VERROUILLÉ // NIVEAU %d REQUIS", reqLevel)
+				elseif stats.Category == "Melee" then "CORPS À CORPS // VITESSE+"
 				elseif stats.HasScope then "LUNETTE MIL-DOT"
 				elseif stats.Pellets > 1 then tostring(stats.Pellets) .. " PLOMBS"
 				else string.upper(stats.FireMode) .. " // IRON SIGHT"
@@ -761,8 +772,11 @@ local function renderArsenalItems(): ()
 			tagLbl.Position = UDim2.fromOffset(16, 32)
 			tagLbl.Size = UDim2.fromOffset(290, 15)
 
-			local magText = if isUnlocked
-				then string.format("CHARGEUR %d  |  %d ÉLIM. (%s)", stats.MagazineSize, wKills, mastery.Title)
+			local magText = if stats.Category == "Melee"
+				then if isUnlocked
+					then string.format("VITESSE %.0f  |  %d ÉLIM. (%s)", stats.SprintSpeed, wKills, mastery.Title)
+					else string.format("VITESSE %.0f  |  PORTÉE %.1fm", stats.SprintSpeed, stats.Range)
+				elseif isUnlocked then string.format("CHARGEUR %d  |  %d ÉLIM. (%s)", stats.MagazineSize, wKills, mastery.Title)
 				else string.format("CHARGEUR %d  |  RÉSERVE %d", stats.MagazineSize, stats.MaxReserveAmmo)
 			local magLbl = FlockoTheme.MakeLabel(
 				card,
@@ -809,6 +823,8 @@ local function renderArsenalItems(): ()
 				equipBtn.MouseButton1Click:Connect(function()
 					if stats.SlotType == "Secondary" then
 						selectedLoadout.SecondaryId = wId
+					elseif stats.SlotType == "Melee" then
+						selectedLoadout.MeleeId = wId
 					else
 						selectedLoadout.PrimaryId = wId
 					end

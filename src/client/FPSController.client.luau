@@ -87,6 +87,7 @@ local viewmodel: BuiltWeaponModel? = nil
 local viewmodelWeaponId: WeaponId? = nil
 local recoilKickZ = 0
 local boltKickZ = 0
+local meleeSlashAlpha = 0
 local walkBobTime = 0
 
 local characterConnections: { RBXScriptConnection } = {}
@@ -425,11 +426,18 @@ local function switchWeaponSlot(slotIndex: number): ()
 	if snap.MatchPhase ~= "InProgress" and snap.MatchPhase ~= "Countdown" then
 		return
 	end
-	if slotIndex ~= 1 and slotIndex ~= 2 then
+	if slotIndex ~= 1 and slotIndex ~= 2 and slotIndex ~= 3 then
 		return
 	end
 
-	local targetId = if slotIndex == 1 then snap.PrimaryId else snap.SecondaryId
+	local targetId: WeaponId? = if slotIndex == 1
+		then snap.PrimaryId
+		elseif slotIndex == 2 then snap.SecondaryId
+		else snap.MeleeId
+	if targetId == nil then
+		return
+	end
+
 	local targetStats = WeaponConfig.GetById(targetId)
 	if targetStats == nil then
 		return
@@ -441,6 +449,7 @@ local function switchWeaponSlot(slotIndex: number): ()
 
 	isFireHeld = false
 	isAdsHeld = false
+	meleeSlashAlpha = 0
 	equipReadyClock = os.clock() + targetStats.EquipTime
 	equipAnimAlpha = 1.0
 
@@ -544,6 +553,15 @@ local function tryFireOnce(): ()
 
 	local interval = WeaponConfig.GetFireInterval(stats)
 	if (now - lastFireClock) < interval then
+		return
+	end
+
+	if stats.Category == "Melee" then
+		lastFireClock = now
+		meleeSlashAlpha = 1.0
+		AudioManager.PlayWeaponFireLocal(stats.Id)
+		shootRemote:FireServer(camera.CFrame.Position, camera.CFrame.LookVector)
+		FPSState.Notify()
 		return
 	end
 
@@ -682,7 +700,11 @@ local function updateFrame(dt: number): ()
 		end
 
 		local isMoving = humanoid.MoveDirection.Magnitude > 0.1 and not snap.IsArsenalOpen
-		local wantsAds = isAdsHeld and not snap.IsReloading and not isSliding and not snap.IsArsenalOpen
+		local wantsAds = isAdsHeld
+			and not snap.IsReloading
+			and not isSliding
+			and not snap.IsArsenalOpen
+			and (stats.Category ~= "Melee")
 		local canSprint = isSprintHeld
 			and isMoving
 			and not wantsAds
@@ -798,6 +820,7 @@ local function updateFrame(dt: number): ()
 
 	recoilKickZ = math.max(0, recoilKickZ - dt * 1.6)
 	boltKickZ = math.max(0, boltKickZ - dt * 2.4)
+	meleeSlashAlpha = math.max(0, meleeSlashAlpha - dt * 4.5)
 	equipAnimAlpha = math.max(0, equipAnimAlpha - dt * 3.8)
 
 	local isMovingNow = humanoid.MoveDirection.Magnitude > 0.1 and snap.MatchPhase == "InProgress"
@@ -811,7 +834,14 @@ local function updateFrame(dt: number): ()
 	local bobX = math.cos(walkBobTime) * 0.032 * bobScale
 	local bobY = math.abs(math.sin(walkBobTime)) * -0.026 * bobScale
 
-	local hipOffset = CFrame.new(0.46 + bobX, -0.44 + bobY, -1.12 + recoilKickZ)
+	local hipOffset: CFrame
+	if stats.Category == "Melee" then
+		local slashArc = math.sin(meleeSlashAlpha * math.pi)
+		hipOffset = CFrame.new(0.42 + bobX - 0.42 * slashArc, -0.34 + bobY - 0.05 * slashArc, -0.78 - 0.35 * slashArc)
+			* CFrame.Angles(math.rad(-18 * slashArc), math.rad(55 * slashArc), math.rad(35 * slashArc))
+	else
+		hipOffset = CFrame.new(0.46 + bobX, -0.44 + bobY, -1.12 + recoilKickZ)
+	end
 	-- Alignement exact du point (SightAlignOffset) au centre (0, 0, -SightEyeDistance) de la caméra
 	local sight = stats.SightAlignOffset
 	local adsOffset = CFrame.new(
@@ -947,10 +977,12 @@ ammoUpdateRemote.OnClientEvent:Connect(function(rawPayload: unknown)
 	local snap = FPSState.Get()
 	snap.WeaponId = stats.Id
 	snap.EquippedSlot = payload.SlotIndex
-	if payload.SlotIndex == 1 then
-		snap.PrimaryId = stats.Id
-	elseif payload.SlotIndex == 2 then
-		snap.SecondaryId = stats.Id
+	snap.PrimaryId = payload.PrimaryId
+	if payload.SecondaryId ~= nil then
+		snap.SecondaryId = payload.SecondaryId
+	end
+	if payload.MeleeId ~= nil then
+		snap.MeleeId = payload.MeleeId
 	end
 	snap.MagAmmo = payload.MagAmmo
 	snap.ReserveAmmo = payload.ReserveAmmo
@@ -1009,6 +1041,8 @@ grenadeFXRemote.OnClientEvent:Connect(function(kind: unknown, position: unknown,
 		AudioManager.Play2D("WaveStart")
 	elseif kind == "WallBuy" then
 		AudioManager.Play2D("WallBuy")
+	elseif kind == "AmmoPickup" then
+		AudioManager.Play2D("AmmoPickup")
 	elseif kind == "FlokoTransform" then
 		AudioManager.Play3D("FlokoTransform", position)
 		-- Effet visuel doré lors de la transformation du zombie en Floko en Nike Tech
@@ -1070,6 +1104,8 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		switchWeaponSlot(1)
 	elseif input.KeyCode == Enum.KeyCode.Two then
 		switchWeaponSlot(2)
+	elseif input.KeyCode == Enum.KeyCode.Three then
+		switchWeaponSlot(3)
 	end
 end)
 
@@ -1079,8 +1115,17 @@ UserInputService.InputChanged:Connect(function(input: InputObject, gameProcessed
 	end
 	if input.UserInputType == Enum.UserInputType.MouseWheel then
 		local snap = FPSState.Get()
-		local nextSlot = if snap.EquippedSlot == 1 then 2 else 1
-		switchWeaponSlot(nextSlot)
+		local availableSlots: { number } = {}
+		if snap.PrimaryId ~= nil then
+			table.insert(availableSlots, 1)
+		end
+		table.insert(availableSlots, 2)
+		table.insert(availableSlots, 3)
+
+		local currentIdx = table.find(availableSlots, snap.EquippedSlot) or 1
+		local dir = if input.Position.Z > 0 then -1 else 1
+		local nextIdx = ((currentIdx - 1 + dir) % #availableSlots) + 1
+		switchWeaponSlot(availableSlots[nextIdx])
 	end
 end)
 

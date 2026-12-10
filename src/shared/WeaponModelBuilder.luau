@@ -207,6 +207,7 @@ function WeaponModelBuilder.Build(stats: WeaponStats, includeArms: boolean): Bui
 	local accentColor = stats.AccentColor
 	local sightY = stats.SightAlignOffset.Y
 	local isPistol = (stats.Category == "Pistol")
+	local isMelee = (stats.Category == "Melee")
 
 	-- Root invisible servant d'ancre de référence
 	local root = createSubPart(container, "VM_Root", Vector3.new(0.14, 0.14, 0.3), mainColor, Enum.Material.Metal, 1)
@@ -233,7 +234,26 @@ function WeaponModelBuilder.Build(stats: WeaponStats, includeArms: boolean): Bui
 
 	local muzzleZ = -1.25
 
-	if isPistol then
+	if isMelee then
+		muzzleZ = -0.65
+		if stats.ModelStyle == "MELEE_KARAMBIT" then
+			-- Manche ergonomique du Karambit + anneau de sécurité arrière
+			addPart("KarambitHandle", Vector3.new(0.09, 0.11, 0.42), darkSteel, Enum.Material.SmoothPlastic, CFrame.new(0, 0.02, 0.08) * CFrame.Angles(math.rad(-14), 0, 0), "Body")
+			addPart("KarambitRing", Vector3.new(0.11, 0.14, 0.14), accentColor, Enum.Material.Metal, CFrame.new(0, 0.09, 0.30) * CFrame.Angles(math.rad(45), 0, 0), "Body")
+			-- Lame courbée en 3 segments avec dégradé Fade (ambre -> violet -> acier)
+			addPart("KarambitBlade_Base", Vector3.new(0.035, 0.13, 0.24), accentColor, Enum.Material.Metal, CFrame.new(0, 0.0, -0.18) * CFrame.Angles(math.rad(-12), 0, 0), "Body", 0, 0.25)
+			addPart("KarambitBlade_Mid", Vector3.new(0.03, 0.11, 0.24), mainColor, Enum.Material.Metal, CFrame.new(0, -0.08, -0.36) * CFrame.Angles(math.rad(-38), 0, 0), "Body", 0, 0.3)
+			addPart("KarambitBlade_Tip", Vector3.new(0.024, 0.07, 0.18), Color3.fromRGB(245, 200, 92), Enum.Material.Metal, CFrame.new(0, -0.21, -0.47) * CFrame.Angles(math.rad(-62), 0, 0), "Body", 0, 0.35)
+		else
+			-- Couteau tactique de combat : manche, garde métallique, lame droite + pointe biseautée
+			addPart("KnifeHandle", Vector3.new(0.09, 0.12, 0.40), accentColor, Enum.Material.Rubber, CFrame.new(0, 0.0, 0.12), "Body")
+			addPart("KnifePommel", Vector3.new(0.10, 0.13, 0.07), darkSteel, Enum.Material.Metal, CFrame.new(0, 0.0, 0.34), "Body")
+			addPart("KnifeGuard", Vector3.new(0.14, 0.20, 0.05), darkSteel, Enum.Material.Metal, CFrame.new(0, 0.02, -0.09), "Body")
+			addPart("KnifeBlade", Vector3.new(0.032, 0.14, 0.56), mainColor, Enum.Material.Metal, CFrame.new(0, 0.03, -0.39), "Body", 0, 0.3)
+			addPart("KnifeEdge", Vector3.new(0.02, 0.05, 0.52), Color3.fromRGB(225, 232, 240), Enum.Material.Metal, CFrame.new(0, -0.05, -0.38), "Body", 0, 0.4)
+			addPart("KnifeTip", Vector3.new(0.026, 0.08, 0.14), mainColor, Enum.Material.Metal, CFrame.new(0, 0.02, -0.71) * CFrame.Angles(math.rad(-25), 0, 0), "Body", 0, 0.3)
+		end
+	elseif isPistol then
 		-- Châssis inférieur & Poignée
 		addPart("Frame", Vector3.new(0.13, 0.10, 0.72), accentColor, Enum.Material.SmoothPlastic, CFrame.new(0, 0.02, -0.06), "Body")
 		addPart(
@@ -353,7 +373,24 @@ function WeaponModelBuilder.Build(stats: WeaponStats, includeArms: boolean): Bui
 	if includeArms then
 		local sleeveColor = Color3.fromRGB(48, 54, 64)
 		local gloveColor = Color3.fromRGB(26, 28, 32)
-		if isPistol then
+		if isMelee then
+			addPart(
+				"RightArm",
+				Vector3.new(0.22, 0.22, 0.95),
+				sleeveColor,
+				Enum.Material.Fabric,
+				CFrame.new(0.14, -0.26, 0.62) * CFrame.Angles(math.rad(14), math.rad(-10), 0),
+				"Arm"
+			)
+			addPart(
+				"RightGlove",
+				Vector3.new(0.17, 0.19, 0.24),
+				gloveColor,
+				Enum.Material.Leather,
+				CFrame.new(0.02, -0.08, 0.14),
+				"Arm"
+			)
+		elseif isPistol then
 			addPart(
 				"RightArm",
 				Vector3.new(0.22, 0.22, 0.95),

@@ -11,11 +11,13 @@ export type WeaponId =
 	| "SPAS12"
 	| "GLOCK19"
 	| "DEAGLE"
+	| "KNIFE"
+	| "KARAMBIT"
 
 export type GrenadeId = "FRAG" | "SEMTEX" | "FLASH"
-export type WeaponCategory = "AssaultRifle" | "SMG" | "Sniper" | "Shotgun" | "Pistol"
-export type LoadoutSlotType = "Primary" | "Secondary"
-export type FireMode = "Auto" | "Semi"
+export type WeaponCategory = "AssaultRifle" | "SMG" | "Sniper" | "Shotgun" | "Pistol" | "Melee"
+export type LoadoutSlotType = "Primary" | "Secondary" | "Melee"
+export type FireMode = "Auto" | "Semi" | "Melee"
 
 export type RecoilConfig = {
 	VerticalMin: number,
@@ -86,6 +88,7 @@ export type GrenadeStats = {
 export type LoadoutPayload = {
 	PrimaryId: WeaponId,
 	SecondaryId: WeaponId,
+	MeleeId: WeaponId,
 	GrenadeId: GrenadeId,
 }
 
@@ -99,6 +102,9 @@ export type CombatFeedbackPayload = {
 export type AmmoSyncPayload = {
 	WeaponId: WeaponId,
 	SlotIndex: number,
+	PrimaryId: WeaponId?,
+	SecondaryId: WeaponId,
+	MeleeId: WeaponId,
 	MagAmmo: number,
 	ReserveAmmo: number,
 	IsReloading: boolean,
@@ -587,6 +593,102 @@ local Weapons: { [WeaponId]: WeaponStats } = {
 		AccentColor = Color3.fromRGB(36, 38, 42),
 		ViewmodelSize = Vector3.new(0.18, 0.22, 1.05),
 	},
+
+	KNIFE = {
+		Id = "KNIFE",
+		DisplayName = "Couteau Tactique",
+		Category = "Melee",
+		CategoryLabel = "Corps à corps",
+		SlotType = "Melee",
+		ModelStyle = "MELEE_KNIFE",
+		FireMode = "Melee",
+		Pellets = 1,
+		Damage = 75,
+		HeadshotMultiplier = 1.6,
+		FireRateRPM = 115,
+		Range = 8.2,
+		MagazineSize = 0,
+		MaxReserveAmmo = 0,
+		ReloadTime = 0,
+		EquipTime = 0.14,
+		BaseFOV = 75,
+		AdsFOV = 75,
+		AdsSpeed = 16,
+		AdsSensitivityMultiplier = 1.0,
+		WalkSpeed = 20.0,
+		SprintSpeed = 29.5,
+		AdsMoveSpeed = 20.0,
+		HasScope = false,
+		ScopeZoomFOV = 75,
+		SightEyeDistance = 0.85,
+		SightAlignOffset = Vector3.new(0, 0.1, 0),
+		Recoil = {
+			VerticalMin = 0,
+			VerticalMax = 0,
+			HorizontalMax = 0,
+			AdsMultiplier = 1,
+			RecoverySpeed = 16,
+		},
+		Spread = {
+			BaseDeg = 0,
+			AdsDeg = 0,
+			MovePenaltyDeg = 0,
+			PerShotDeg = 0,
+			MaxDeg = 0,
+			DecayPerSec = 10,
+		},
+		ViewmodelColor = Color3.fromRGB(182, 188, 198),
+		AccentColor = Color3.fromRGB(28, 32, 36),
+		ViewmodelSize = Vector3.new(0.10, 0.14, 0.85),
+	},
+
+	KARAMBIT = {
+		Id = "KARAMBIT",
+		DisplayName = "Karambit Fade",
+		Category = "Melee",
+		CategoryLabel = "Corps à corps",
+		SlotType = "Melee",
+		ModelStyle = "MELEE_KARAMBIT",
+		FireMode = "Melee",
+		Pellets = 1,
+		Damage = 88,
+		HeadshotMultiplier = 1.75,
+		FireRateRPM = 130,
+		Range = 8.5,
+		MagazineSize = 0,
+		MaxReserveAmmo = 0,
+		ReloadTime = 0,
+		EquipTime = 0.12,
+		BaseFOV = 75,
+		AdsFOV = 75,
+		AdsSpeed = 16,
+		AdsSensitivityMultiplier = 1.0,
+		WalkSpeed = 20.8,
+		SprintSpeed = 30.8,
+		AdsMoveSpeed = 20.8,
+		HasScope = false,
+		ScopeZoomFOV = 75,
+		SightEyeDistance = 0.85,
+		SightAlignOffset = Vector3.new(0, 0.1, 0),
+		Recoil = {
+			VerticalMin = 0,
+			VerticalMax = 0,
+			HorizontalMax = 0,
+			AdsMultiplier = 1,
+			RecoverySpeed = 16,
+		},
+		Spread = {
+			BaseDeg = 0,
+			AdsDeg = 0,
+			MovePenaltyDeg = 0,
+			PerShotDeg = 0,
+			MaxDeg = 0,
+			DecayPerSec = 10,
+		},
+		ViewmodelColor = Color3.fromRGB(235, 132, 68),
+		AccentColor = Color3.fromRGB(145, 56, 175),
+		ViewmodelSize = Vector3.new(0.10, 0.14, 0.80),
+	},
 }
 
 local Grenades: { [GrenadeId]: GrenadeStats } = {
@@ -647,6 +749,11 @@ local SecondaryCatalog: { WeaponId } = {
 	"DEAGLE",
 }
 
+local MeleeCatalog: { WeaponId } = {
+	"KNIFE",
+	"KARAMBIT",
+}
+
 local GrenadeCatalog: { GrenadeId } = {
 	"FRAG",
 	"SEMTEX",
@@ -659,11 +766,13 @@ local CategoryTabs = {
 	{ Id = "Sniper", Label = "Snipers" },
 	{ Id = "Shotgun", Label = "Pompes" },
 	{ Id = "Pistol", Label = "Secondaires" },
+	{ Id = "Melee", Label = "Couteaux" },
 }
 
 local DefaultLoadout: LoadoutPayload = {
 	PrimaryId = "M4A1",
 	SecondaryId = "GLOCK19",
+	MeleeId = "KNIFE",
 	GrenadeId = "FRAG",
 }
 
@@ -672,10 +781,11 @@ local WeaponConfig = {
 	Grenades = Grenades,
 	PrimaryCatalog = PrimaryCatalog,
 	SecondaryCatalog = SecondaryCatalog,
+	MeleeCatalog = MeleeCatalog,
 	GrenadeCatalog = GrenadeCatalog,
 	CategoryTabs = CategoryTabs,
 	DefaultLoadout = DefaultLoadout,
-	LoadoutOrder = { "M4A1", "GLOCK19" } :: { WeaponId },
+	LoadoutOrder = { "M4A1", "GLOCK19", "KNIFE" } :: { WeaponId },
 	Movement = {
 		SlideInitialSpeed = 36,
 		SlideMinSpeedToTrigger = 17,

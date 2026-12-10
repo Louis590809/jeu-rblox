@@ -23,7 +23,7 @@ type WeaponAmmoState = {
 
 type PlayerCombatState = {
 	SelectedLoadout: LoadoutPayload,
-	SlotWeapons: { WeaponId },
+	SlotWeapons: { [number]: WeaponId? },
 	EquippedSlot: number,
 	AmmoByWeapon: { [WeaponId]: WeaponAmmoState },
 	GrenadeId: GrenadeId,
@@ -85,6 +85,7 @@ local function cloneDefaultLoadout(): LoadoutPayload
 	return {
 		PrimaryId = WeaponConfig.DefaultLoadout.PrimaryId,
 		SecondaryId = WeaponConfig.DefaultLoadout.SecondaryId,
+		MeleeId = WeaponConfig.DefaultLoadout.MeleeId,
 		GrenadeId = WeaponConfig.DefaultLoadout.GrenadeId,
 	}
 end
@@ -98,7 +99,11 @@ local function makeAmmoForWeapon(weaponId: WeaponId): WeaponAmmoState
 end
 
 local function getEquippedWeaponId(state: PlayerCombatState): WeaponId
-	return state.SlotWeapons[state.EquippedSlot] or state.SlotWeapons[1]
+	local current = state.SlotWeapons[state.EquippedSlot]
+	if current ~= nil then
+		return current
+	end
+	return state.SlotWeapons[2] or state.SlotWeapons[3] or WeaponConfig.DefaultLoadout.SecondaryId
 end
 
 local function sendAmmoSync(player: Player, state: PlayerCombatState, reloadDuration: number): ()
@@ -111,6 +116,9 @@ local function sendAmmoSync(player: Player, state: PlayerCombatState, reloadDura
 	local payload: AmmoSyncPayload = {
 		WeaponId = currentId,
 		SlotIndex = state.EquippedSlot,
+		PrimaryId = state.SlotWeapons[1],
+		SecondaryId = state.SlotWeapons[2] or state.SelectedLoadout.SecondaryId,
+		MeleeId = state.SlotWeapons[3] or state.SelectedLoadout.MeleeId,
 		MagAmmo = ammo.MagAmmo,
 		ReserveAmmo = ammo.ReserveAmmo,
 		IsReloading = state.IsReloading,
@@ -124,15 +132,38 @@ end
 local function resetLoadoutForCharacter(player: Player, state: PlayerCombatState): ()
 	state.ReloadToken += 1
 	state.IsReloading = false
-	state.SlotWeapons = {
-		state.SelectedLoadout.PrimaryId,
-		state.SelectedLoadout.SecondaryId,
-	}
-	state.EquippedSlot = 1
-	state.AmmoByWeapon = {
-		[state.SlotWeapons[1]] = makeAmmoForWeapon(state.SlotWeapons[1]),
-		[state.SlotWeapons[2]] = makeAmmoForWeapon(state.SlotWeapons[2]),
-	}
+
+	local isZombies = (MatchRegistry.Mode == "ZOMBIES")
+	local secId = state.SelectedLoadout.SecondaryId
+	local meleeId = state.SelectedLoadout.MeleeId
+
+	if isZombies then
+		-- En Zombies, on démarre uniquement avec le pistolet [2] et le couteau [3]
+		state.SlotWeapons = {
+			[1] = nil,
+			[2] = secId,
+			[3] = meleeId,
+		}
+		state.EquippedSlot = 2
+		state.AmmoByWeapon = {
+			[secId] = makeAmmoForWeapon(secId),
+			[meleeId] = makeAmmoForWeapon(meleeId),
+		}
+	else
+		local priId = state.SelectedLoadout.PrimaryId
+		state.SlotWeapons = {
+			[1] = priId,
+			[2] = secId,
+			[3] = meleeId,
+		}
+		state.EquippedSlot = 1
+		state.AmmoByWeapon = {
+			[priId] = makeAmmoForWeapon(priId),
+			[secId] = makeAmmoForWeapon(secId),
+			[meleeId] = makeAmmoForWeapon(meleeId),
+		}
+	end
+
 	state.GrenadeId = state.SelectedLoadout.GrenadeId
 	state.GrenadeCount = WeaponConfig.Grenades[state.GrenadeId].MaxCount
 	state.LastFireClock = 0
@@ -267,8 +298,9 @@ local function onShootRequested(player: Player, rawOrigin: unknown, rawDirection
 
 	local weaponId = getEquippedWeaponId(state)
 	local stats: WeaponStats = WeaponConfig.Weapons[weaponId]
+	local isMelee = (stats.Category == "Melee")
 	local ammo = state.AmmoByWeapon[weaponId]
-	if ammo == nil or ammo.MagAmmo <= 0 then
+	if not isMelee and (ammo == nil or ammo.MagAmmo <= 0) then
 		return
 	end
 
@@ -287,8 +319,10 @@ local function onShootRequested(player: Player, rawOrigin: unknown, rawDirection
 	end
 
 	state.LastFireClock = now
-	ammo.MagAmmo -= 1
-	sendAmmoSync(player, state, 0)
+	if not isMelee and ammo ~= nil then
+		ammo.MagAmmo -= 1
+		sendAmmoSync(player, state, 0)
+	end
 
 	local unitDirection = direction.Unit
 	local pellets = math.max(1, stats.Pellets)
@@ -352,9 +386,11 @@ local function onShootRequested(player: Player, rawOrigin: unknown, rawDirection
 		combatFeedbackRemote:FireClient(player, feedback)
 	end
 
-	for _, otherPlayer in Players:GetPlayers() do
-		if otherPlayer ~= player then
-			bulletFXRemote:FireClient(otherPlayer, origin, primaryEndPos, primaryHitNormal, primaryHitFlesh, stats.Id)
+	if not isMelee then
+		for _, otherPlayer in Players:GetPlayers() do
+			if otherPlayer ~= player then
+				bulletFXRemote:FireClient(otherPlayer, origin, primaryEndPos, primaryHitNormal, primaryHitFlesh, stats.Id)
+			end
 		end
 	end
 end
@@ -429,7 +465,7 @@ local function onSwitchWeaponRequested(player: Player, rawSlotOrWeapon: unknown)
 	local targetSlot: number? = nil
 	if typeof(rawSlotOrWeapon) == "number" then
 		local rounded = math.round(rawSlotOrWeapon)
-		if rounded == 1 or rounded == 2 then
+		if rounded == 1 or rounded == 2 or rounded == 3 then
 			targetSlot = rounded
 		end
 	elseif typeof(rawSlotOrWeapon) == "string" then
@@ -449,6 +485,9 @@ local function onSwitchWeaponRequested(player: Player, rawSlotOrWeapon: unknown)
 	end
 
 	local targetWeaponId = state.SlotWeapons[targetSlot]
+	if targetWeaponId == nil then
+		return
+	end
 	local targetStats = WeaponConfig.Weapons[targetWeaponId]
 	if targetStats == nil then
 		return
@@ -474,12 +513,17 @@ local function onSelectLoadoutRequested(player: Player, rawPayload: unknown): ()
 	local payload = rawPayload :: LoadoutPayload
 	local primaryStats = WeaponConfig.GetById(tostring(payload.PrimaryId))
 	local secondaryStats = WeaponConfig.GetById(tostring(payload.SecondaryId))
+	local meleeIdStr = if payload.MeleeId ~= nil then tostring(payload.MeleeId) else "KNIFE"
+	local meleeStats = WeaponConfig.GetById(meleeIdStr)
 	local grenadeStats = WeaponConfig.GetGrenadeById(tostring(payload.GrenadeId))
 
 	if primaryStats == nil or primaryStats.SlotType ~= "Primary" then
 		return
 	end
 	if secondaryStats == nil or secondaryStats.SlotType ~= "Secondary" then
+		return
+	end
+	if meleeStats == nil or meleeStats.SlotType ~= "Melee" then
 		return
 	end
 	if grenadeStats == nil then
@@ -490,6 +534,7 @@ local function onSelectLoadoutRequested(player: Player, rawPayload: unknown): ()
 	if
 		not ProgressionService.IsItemUnlocked(player, primaryStats.Id)
 		or not ProgressionService.IsItemUnlocked(player, secondaryStats.Id)
+		or not ProgressionService.IsItemUnlocked(player, meleeStats.Id)
 		or not ProgressionService.IsItemUnlocked(player, grenadeStats.Id)
 	then
 		return
@@ -498,6 +543,7 @@ local function onSelectLoadoutRequested(player: Player, rawPayload: unknown): ()
 	state.SelectedLoadout = {
 		PrimaryId = primaryStats.Id,
 		SecondaryId = secondaryStats.Id,
+		MeleeId = meleeStats.Id,
 		GrenadeId = grenadeStats.Id,
 	}
 
@@ -569,11 +615,16 @@ local function setupPlayer(player: Player): ()
 	local defaultLoadout = cloneDefaultLoadout()
 	local state: PlayerCombatState = {
 		SelectedLoadout = defaultLoadout,
-		SlotWeapons = { defaultLoadout.PrimaryId, defaultLoadout.SecondaryId },
+		SlotWeapons = {
+			[1] = defaultLoadout.PrimaryId,
+			[2] = defaultLoadout.SecondaryId,
+			[3] = defaultLoadout.MeleeId,
+		},
 		EquippedSlot = 1,
 		AmmoByWeapon = {
 			[defaultLoadout.PrimaryId] = makeAmmoForWeapon(defaultLoadout.PrimaryId),
 			[defaultLoadout.SecondaryId] = makeAmmoForWeapon(defaultLoadout.SecondaryId),
+			[defaultLoadout.MeleeId] = makeAmmoForWeapon(defaultLoadout.MeleeId),
 		},
 		GrenadeId = defaultLoadout.GrenadeId,
 		GrenadeCount = WeaponConfig.Grenades[defaultLoadout.GrenadeId].MaxCount,
@@ -671,4 +722,30 @@ MatchRegistry.RegisterWallBuyHandler(function(player: Player, weaponId: string, 
 	sendAmmoSync(player, state, 0)
 	grenadeFXRemote:FireClient(player, "WallBuy", Vector3.zero, 0, 0)
 	return true, "ACHAT"
+end)
+
+-- Ravitaillement lors du ramassage d'un drop de munitions en mode Zombies
+MatchRegistry.RegisterAmmoDropHandler(function(player: Player): boolean
+	local state = playerStates[player]
+	if state == nil or getAliveHumanoid(player.Character) == nil then
+		return false
+	end
+
+	for _, slotIdx in { 1, 2 } do
+		local wId = state.SlotWeapons[slotIdx]
+		if wId ~= nil then
+			local stats = WeaponConfig.Weapons[wId]
+			local ammo = state.AmmoByWeapon[wId]
+			if stats ~= nil and ammo ~= nil and stats.Category ~= "Melee" then
+				ammo.ReserveAmmo = math.min(stats.MaxReserveAmmo, ammo.ReserveAmmo + stats.MagazineSize * 2)
+			end
+		end
+	end
+
+	local maxGrenades = WeaponConfig.Grenades[state.GrenadeId].MaxCount
+	state.GrenadeCount = math.min(maxGrenades, state.GrenadeCount + 1)
+
+	sendAmmoSync(player, state, 0)
+	grenadeFXRemote:FireClient(player, "AmmoPickup", Vector3.zero, 0, 0)
+	return true
 end)

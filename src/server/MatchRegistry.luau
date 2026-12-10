@@ -34,10 +34,12 @@ export type HitEvent = {
 export type EliminationListener = (event: EliminationEvent) -> ()
 export type HitListener = (event: HitEvent) -> ()
 export type WallBuyHandler = (player: Player, weaponId: string, cost: number, ammoCost: number) -> (boolean, string?)
+export type AmmoDropHandler = (player: Player) -> boolean
 
 local eliminationListeners: { EliminationListener } = {}
 local hitListeners: { HitListener } = {}
 local wallBuyHandler: WallBuyHandler? = nil
+local ammoDropHandler: AmmoDropHandler? = nil
 
 local MatchRegistry = {
 	Phase = "ModeSelect" :: MatchPhase,
@@ -135,6 +137,17 @@ end
 
 function MatchRegistry.RegisterWallBuyHandler(handler: WallBuyHandler): ()
 	wallBuyHandler = handler
+end
+
+function MatchRegistry.RegisterAmmoDropHandler(handler: AmmoDropHandler): ()
+	ammoDropHandler = handler
+end
+
+function MatchRegistry.GrantAmmoDrop(player: Player): boolean
+	if ammoDropHandler == nil then
+		return false
+	end
+	return ammoDropHandler(player)
 end
 
 function MatchRegistry.RequestWallBuy(player: Player, weaponId: string, cost: number, ammoCost: number): (boolean, string?)

@@ -348,6 +348,23 @@ local Sounds: { [string]: SoundPreset } = {
 		PlaybackSpeed = 0.65,
 		RollOffMaxDistance = 65,
 	},
+	Fire_KNIFE = {
+		SoundId = "rbxasset://sounds/button.wav",
+		Volume = 0.5,
+		PlaybackSpeed = 1.65,
+		RollOffMaxDistance = 45,
+	},
+	Fire_KARAMBIT = {
+		SoundId = "rbxasset://sounds/button.wav",
+		Volume = 0.5,
+		PlaybackSpeed = 1.85,
+		RollOffMaxDistance = 45,
+	},
+	AmmoPickup = {
+		SoundId = "rbxasset://sounds/electronicpingshort.wav",
+		Volume = 0.6,
+		PlaybackSpeed = 1.55,
+	},
 }
 
 local GameConfig = {
@@ -376,17 +393,20 @@ local GameConfig = {
 		CountPerWave = 4,
 		MaxConcurrentAlive = 14,
 		BaseHealth = 100,
-		HealthPerWave = 42,
-		BaseSpeed = 11.5,
-		SpeedPerWave = 0.65,
-		MaxSpeed = 20.5,
-		AttackDamage = 28,
+		HealthPerWave = 38,
+		BaseSpeed = 9.0,
+		SpeedPerWave = 0.45,
+		MaxSpeed = 16.5,
+		AttackDamage = 26,
 		AttackRange = 5.4,
-		AttackCooldown = 1.05,
+		AttackCooldown = 1.15,
 		IntermissionSeconds = 6,
 		KillXp = 45,
 		HeadshotXpBonus = 20,
 		WaveClearXp = 120,
+		AmmoDropChance = 0.16,
+		TankAmmoDropChance = 0.45,
+		AmmoDropDuration = 22,
 	},
 
 	WallBuys = {

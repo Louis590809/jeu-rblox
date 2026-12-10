@@ -9,8 +9,9 @@ export type GrenadeId = WeaponConfig.GrenadeId
 export type MatchPhase = GameConfig.MatchPhase
 
 export type Snapshot = {
-	PrimaryId: WeaponId,
+	PrimaryId: WeaponId?,
 	SecondaryId: WeaponId,
+	MeleeId: WeaponId,
 	EquippedSlot: number,
 	WeaponId: WeaponId,
 	MagAmmo: number,
@@ -37,11 +38,13 @@ export type Listener = (snapshot: Snapshot) -> ()
 
 local defaultPrimary = WeaponConfig.DefaultLoadout.PrimaryId
 local defaultSecondary = WeaponConfig.DefaultLoadout.SecondaryId
+local defaultMelee = WeaponConfig.DefaultLoadout.MeleeId
 local defaultGrenade = WeaponConfig.DefaultLoadout.GrenadeId
 
 local currentSnapshot: Snapshot = {
 	PrimaryId = defaultPrimary,
 	SecondaryId = defaultSecondary,
+	MeleeId = defaultMelee,
 	EquippedSlot = 1,
 	WeaponId = defaultPrimary,
 	MagAmmo = WeaponConfig.Weapons[defaultPrimary].MagazineSize,

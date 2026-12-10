@@ -620,7 +620,7 @@ local ammoGroup = Instance.new("Frame")
 ammoGroup.Name = "AmmoGroup"
 ammoGroup.AnchorPoint = Vector2.new(1, 1)
 ammoGroup.Position = UDim2.new(1, -26, 1, -24)
-ammoGroup.Size = UDim2.fromOffset(296, 146)
+ammoGroup.Size = UDim2.fromOffset(296, 166)
 ammoGroup.BackgroundTransparency = 1
 ammoGroup.Visible = false
 ammoGroup.Parent = screenGui
@@ -668,7 +668,8 @@ end
 
 rackRows[1] = makeRackRow(1, "[1]")
 rackRows[2] = makeRackRow(2, "[2]")
-rackRows[3] = makeRackRow(3, "[G]")
+rackRows[3] = makeRackRow(3, "[3]")
+rackRows[4] = makeRackRow(4, "[G]")
 
 local ammoPanel = Instance.new("Frame")
 ammoPanel.Name = "AmmoPanel"
@@ -797,44 +798,63 @@ local function applySnapshotToHUD(snap: Snapshot): ()
 
 	-- Panneau arme & munitions
 	weaponNameLabel.Text = string.upper(stats.DisplayName)
-	fireModeBadge.Text = if stats.Pellets > 1
-		then "POMPE"
+	local isMelee = (stats.Category == "Melee")
+	fireModeBadge.Text = if isMelee
+		then "MÊLÉE"
+		elseif stats.Pellets > 1 then "POMPE"
 		elseif stats.FireMode == "Auto" then "AUTO"
 		else "SEMI"
-	magAmmoLabel.Text = tostring(snap.MagAmmo)
-	reserveAmmoLabel.Text = tostring(snap.ReserveAmmo)
 
-	local magRatio = math.clamp(snap.MagAmmo / math.max(1, stats.MagazineSize), 0, 1)
-	magBarFill.Size = UDim2.fromScale(magRatio, 1)
-
-	local lowAmmoThreshold = math.max(1, math.floor(stats.MagazineSize * 0.25))
-	if snap.MagAmmo <= lowAmmoThreshold then
-		magAmmoLabel.TextColor3 = Colors.Danger
-		magBarFill.BackgroundColor3 = Colors.Danger
-		ammoAccentBar.BackgroundColor3 = Colors.Danger
-	else
-		magAmmoLabel.TextColor3 = Colors.TextPrimary
+	if isMelee then
+		magAmmoLabel.Text = "∞"
+		reserveAmmoLabel.Text = "VITESSE+"
+		magBarFill.Size = UDim2.fromScale(1, 1)
+		magAmmoLabel.TextColor3 = Colors.Accent
 		magBarFill.BackgroundColor3 = Colors.Accent
 		ammoAccentBar.BackgroundColor3 = Colors.Accent
+	else
+		magAmmoLabel.Text = tostring(snap.MagAmmo)
+		reserveAmmoLabel.Text = tostring(snap.ReserveAmmo)
+
+		local magRatio = math.clamp(snap.MagAmmo / math.max(1, stats.MagazineSize), 0, 1)
+		magBarFill.Size = UDim2.fromScale(magRatio, 1)
+
+		local lowAmmoThreshold = math.max(1, math.floor(stats.MagazineSize * 0.25))
+		if snap.MagAmmo <= lowAmmoThreshold then
+			magAmmoLabel.TextColor3 = Colors.Danger
+			magBarFill.BackgroundColor3 = Colors.Danger
+			ammoAccentBar.BackgroundColor3 = Colors.Danger
+		else
+			magAmmoLabel.TextColor3 = Colors.TextPrimary
+			magBarFill.BackgroundColor3 = Colors.Accent
+			ammoAccentBar.BackgroundColor3 = Colors.Accent
+		end
 	end
 
-	-- Rack dynamique : [1] Principale, [2] Secondaire, [G] Grenade
-	local pStats = WeaponConfig.Weapons[snap.PrimaryId]
+	-- Rack dynamique : [1] Principale, [2] Secondaire, [3] Couteau, [G] Grenade
+	local pStats = if snap.PrimaryId ~= nil then WeaponConfig.Weapons[snap.PrimaryId] else nil
 	local sStats = WeaponConfig.Weapons[snap.SecondaryId]
-	rackRows[1].NameLbl.Text = string.upper(pStats.Id)
-	rackRows[1].Marker.Visible = (snap.EquippedSlot == 1)
-	rackRows[1].NameLbl.TextColor3 = if snap.EquippedSlot == 1 then Colors.TextPrimary else Colors.TextMuted
-	rackRows[1].KeyLbl.TextColor3 = if snap.EquippedSlot == 1 then Colors.Accent else Colors.TextMuted
+	local mStats = WeaponConfig.Weapons[snap.MeleeId]
+
+	rackRows[1].NameLbl.Text = if pStats ~= nil then string.upper(pStats.Id) else "-- VIDE --"
+	rackRows[1].Marker.Visible = (snap.EquippedSlot == 1 and pStats ~= nil)
+	rackRows[1].NameLbl.TextColor3 = if snap.EquippedSlot == 1 and pStats ~= nil then Colors.TextPrimary else Colors.TextMuted
+	rackRows[1].KeyLbl.TextColor3 = if snap.EquippedSlot == 1 and pStats ~= nil then Colors.Accent else Colors.TextMuted
 
 	rackRows[2].NameLbl.Text = string.upper(sStats.Id)
 	rackRows[2].Marker.Visible = (snap.EquippedSlot == 2)
 	rackRows[2].NameLbl.TextColor3 = if snap.EquippedSlot == 2 then Colors.TextPrimary else Colors.TextMuted
 	rackRows[2].KeyLbl.TextColor3 = if snap.EquippedSlot == 2 then Colors.Accent else Colors.TextMuted
 
-	rackRows[3].NameLbl.Text = string.format("%s x%d", string.upper(gStats.Id), snap.GrenadeCount)
-	rackRows[3].Marker.Visible = snap.IsCookingGrenade
-	rackRows[3].NameLbl.TextColor3 = if snap.GrenadeCount > 0 then Colors.Accent else Colors.TextMuted
-	rackRows[3].KeyLbl.TextColor3 = if snap.GrenadeCount > 0 then Colors.Accent else Colors.TextMuted
+	rackRows[3].NameLbl.Text = string.upper(mStats.Id)
+	rackRows[3].Marker.Visible = (snap.EquippedSlot == 3)
+	rackRows[3].NameLbl.TextColor3 = if snap.EquippedSlot == 3 then Colors.TextPrimary else Colors.TextMuted
+	rackRows[3].KeyLbl.TextColor3 = if snap.EquippedSlot == 3 then Colors.Accent else Colors.TextMuted
+
+	rackRows[4].NameLbl.Text = string.format("%s x%d", string.upper(gStats.Id), snap.GrenadeCount)
+	rackRows[4].Marker.Visible = snap.IsCookingGrenade
+	rackRows[4].NameLbl.TextColor3 = if snap.GrenadeCount > 0 then Colors.Accent else Colors.TextMuted
+	rackRows[4].KeyLbl.TextColor3 = if snap.GrenadeCount > 0 then Colors.Accent else Colors.TextMuted
 
 	-- Réticule hipfire (s'efface en visée pour laisser la place à l'Iron Sight 3D)
 	local gapPx = math.clamp(7 + snap.CurrentSpreadDeg * 6.2, 5, 62)
@@ -1083,6 +1103,40 @@ local function showXpToast(amount: number, reason: string): ()
 		end)
 	end)
 end
+
+local function showInfoToast(message: string, color: Color3): ()
+	xpOrderCounter += 1
+	local lbl = FlockoTheme.MakeLabel(
+		xpFeedContainer,
+		message,
+		Fonts.Mono,
+		12,
+		color,
+		Enum.TextXAlignment.Center
+	)
+	lbl.LayoutOrder = -xpOrderCounter
+	lbl.Size = UDim2.fromOffset(350, 18)
+	lbl.TextStrokeTransparency = 0.4
+
+	task.delay(2.0, function()
+		if lbl.Parent == nil then
+			return
+		end
+		local tween = TweenService:Create(lbl, TweenInfo.new(0.35), { TextTransparency = 1, TextStrokeTransparency = 1 })
+		tween:Play()
+		tween.Completed:Once(function()
+			if lbl.Parent ~= nil then
+				lbl:Destroy()
+			end
+		end)
+	end)
+end
+
+grenadeFXRemote.OnClientEvent:Connect(function(kind: unknown)
+	if kind == "AmmoPickup" then
+		showInfoToast("+MUNITIONS RÉCUPÉRÉES", Colors.HealthOk)
+	end
+end)
 
 local levelUpBanner = Instance.new("Frame")
 levelUpBanner.Name = "LevelUpBanner"
