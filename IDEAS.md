@@ -19,6 +19,7 @@ Quand on veut que l'agent IA implémente des idées, il suffit de lui dire :
 <!-- Format conseillé : - [ ] [Zone] Ce qui ne va pas -> Ce qu'on veut à la place -->
 - [x] [HUD] Trouver et valider un style de HUD qui nous plaît *(Refonte épurée FLOKO WAR inspirée de la couverture : acier/blanc craie/braise orange, quasi zéro cadre opaque)*
 - [x] [Arsenal] Faire en sorte que les armes sélectionnées s'affichent dans l'arsenal *(Aperçu 3D rotatif `ViewportFrame` + 3 vignettes 3D de la classe équipée avec skins)*
+-[] le début du mode zombie est difficile, alors que ça devrait être l'inverse, réquillibré la difficulté du mode zombie, quelques zombie dans le premmier niveau et plus on avance en "vague" plus il y a diverse zombie et en plus grande quantité, Au niveau 10 on a le boss zombie tasty crousty avec une barre de vie en gros en haut de l'écran comme dans minecraft avec l'ender dragon, il spawn seul mais à bcp de point de vie ce qui le rend difficile à battre.
 
 ## Armes & Équilibrage
 <!-- Exemples : nouvelles armes, accessoires, skins, recul, dégâts, grenades -->
@@ -36,6 +37,7 @@ Quand on veut que l'agent IA implémente des idées, il suffit de lui dire :
 ## Interface (HUD), Effets visuels & Sons
 <!-- Exemples : sons de tir/rechargement/hitmarker, killcam, minimap, menu de sélection de classe, animations -->
 - [x] Refaire le modele des armes et créer des catégories, pompe, pistolet mitrailleur, pistolets, grenades, intégrations de skins 
+- [] Faire une annimation de mort, comme dans call of duty ou autre jeu de fps, un écran qui s'assombrit avec des taches de sang autour de l'écran comme une vignette.
 
 ## Bugs à corriger
 <!-- Note ici ce qui ne marche pas bien pendant vos tests dans Roblox Studio -->
@@ -44,3 +46,4 @@ Quand on veut que l'agent IA implémente des idées, il suffit de lui dire :
 ## Idées en vrac
 <!-- Tout ce qui vous passe par la tête sans réfléchir à la catégorie -->
 - [ ] *(Idée libre ici)*
+
