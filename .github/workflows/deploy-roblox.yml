@@ -1,0 +1,71 @@
+name: Deploy to Roblox
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      version_type:
+        description: "Type de version Roblox (Published = en ligne + Studio, Saved = brouillon Studio)"
+        required: true
+        default: "Published"
+        type: choice
+        options:
+          - Published
+          - Saved
+
+concurrency:
+  group: deploy-roblox-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Build Rojo & Deploy to Roblox
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Recuperer le depot
+        uses: actions/checkout@v4
+
+      - name: Installer Rokit et Rojo (depuis rokit.toml)
+        uses: CompeyDev/setup-rokit@v0.2.1
+        with:
+          path: .
+
+      - name: Compiler la place avec Rojo
+        run: rojo build default.project.json --output floko-war.rbxl
+
+      - name: Sauvegarder le fichier .rbxl en artefact (7 jours)
+        uses: actions/upload-artifact@v4
+        with:
+          name: floko-war-rbxl
+          path: floko-war.rbxl
+          retention-days: 7
+
+      - name: Verifier les secrets Roblox
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          ROBLOX_UNIVERSE_ID: ${{ secrets.ROBLOX_UNIVERSE_ID }}
+          ROBLOX_PLACE_ID: ${{ secrets.ROBLOX_PLACE_ID }}
+        run: |
+          if [ -z "$ROBLOX_API_KEY" ] || [ -z "$ROBLOX_UNIVERSE_ID" ] || [ -z "$ROBLOX_PLACE_ID" ]; then
+            echo "::error::Secrets GitHub manquants. Configure ROBLOX_API_KEY, ROBLOX_UNIVERSE_ID et ROBLOX_PLACE_ID dans Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Publier sur Roblox (Open Cloud API)
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          ROBLOX_UNIVERSE_ID: ${{ secrets.ROBLOX_UNIVERSE_ID }}
+          ROBLOX_PLACE_ID: ${{ secrets.ROBLOX_PLACE_ID }}
+          VERSION_TYPE: ${{ github.event.inputs.version_type || 'Published' }}
+        run: |
+          echo "Publication sur l'univers $ROBLOX_UNIVERSE_ID (place $ROBLOX_PLACE_ID) en mode $VERSION_TYPE..."
+          curl --fail-with-body -sS -X POST \
+            "https://apis.roblox.com/universes/v1/${ROBLOX_UNIVERSE_ID}/places/${ROBLOX_PLACE_ID}/versions?versionType=${VERSION_TYPE}" \
+            -H "x-api-key: ${ROBLOX_API_KEY}" \
+            -H "Content-Type: application/octet-stream" \
+            --data-binary @floko-war.rbxl
+          echo ""
+          echo "Deploiement termine avec succes !"
