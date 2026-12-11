@@ -164,7 +164,7 @@ FlockoTheme.AddPillCorner(scopeCenterDot)
 
 local opticTag = FlockoTheme.MakeOutlinedLabel(
 	scopeAperture,
-	"OPTIQUE MIL-DOT",
+	"OPTIQUE MIL-DOT // BARRETT .50",
 	Fonts.Bold,
 	12,
 	Colors.Accent,

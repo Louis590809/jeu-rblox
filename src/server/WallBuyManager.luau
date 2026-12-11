@@ -23,13 +23,13 @@ end)()
 
 -- Emplacements muraux répartis sur les bâtiments de La Cité Floko (Zombies Hood)
 local WallBuyPlacements: { { WeaponId: string, CFrame: CFrame } } = {
-	{ WeaponId = "DEAGLE", CFrame = CFrame.new(-80, 5.2, -41.75) * CFrame.Angles(0, math.rad(180), 0) },
-	{ WeaponId = "MP5", CFrame = CFrame.new(41.75, 5.2, -55) * CFrame.Angles(0, math.rad(90), 0) },
-	{ WeaponId = "SPAS12", CFrame = CFrame.new(-74, 5.2, 41.75) },
-	{ WeaponId = "AK47", CFrame = CFrame.new(-91.75, 5.2, -98) * CFrame.Angles(0, math.rad(-90), 0) },
-	{ WeaponId = "VECTOR", CFrame = CFrame.new(55, 5.2, -41.75) * CFrame.Angles(0, math.rad(180), 0) },
-	{ WeaponId = "SCARL", CFrame = CFrame.new(41.75, 5.2, 59) * CFrame.Angles(0, math.rad(90), 0) },
-	{ WeaponId = "INTERVENTION", CFrame = CFrame.new(104.75, 12.2, 91) * CFrame.Angles(0, math.rad(90), 0) },
+	{ WeaponId = "MAC10", CFrame = CFrame.new(-80, 5.2, -41.75) * CFrame.Angles(0, math.rad(180), 0) },
+	{ WeaponId = "STERLING", CFrame = CFrame.new(41.75, 5.2, -55) * CFrame.Angles(0, math.rad(90), 0) },
+	{ WeaponId = "SHOTGUN", CFrame = CFrame.new(-74, 5.2, 41.75) },
+	{ WeaponId = "HK33", CFrame = CFrame.new(-91.75, 5.2, -98) * CFrame.Angles(0, math.rad(-90), 0) },
+	{ WeaponId = "SKS", CFrame = CFrame.new(55, 5.2, -41.75) * CFrame.Angles(0, math.rad(180), 0) },
+	{ WeaponId = "HONEY_BADGER", CFrame = CFrame.new(41.75, 5.2, 59) * CFrame.Angles(0, math.rad(90), 0) },
+	{ WeaponId = "BARRETT50", CFrame = CFrame.new(104.75, 12.2, 91) * CFrame.Angles(0, math.rad(90), 0) },
 }
 
 local function findWallBuySpec(weaponId: string): (number, number)
@@ -82,8 +82,14 @@ function WallBuyManager.SpawnWallBuys(): ()
 			trim.CFrame = placement.CFrame * CFrame.new(0, 0, 0.08)
 			trim.Parent = station
 
-			-- Modèle 3D détaillé de l'arme monté sur le mur
+			-- Modèle 3D détaillé de l'arme monté sur le mur (le client remplace par le MeshPart .glb local)
 			local builtWeapon = WeaponModelBuilder.Build(stats, false)
+			builtWeapon.Container:SetAttribute("IsWorldWeapon", true)
+			builtWeapon.Container:SetAttribute("IsWallBuyWeapon", true)
+			builtWeapon.Container:SetAttribute("WeaponId", stats.Id)
+			builtWeapon.Root:SetAttribute("WeaponAnchor", true)
+			builtWeapon.Root:SetAttribute("WeaponId", stats.Id)
+			builtWeapon.Root:SetAttribute("SkinId", "DEFAULT")
 			builtWeapon.Container.Parent = station
 			local weaponBoardCF = placement.CFrame * CFrame.new(0, 0.05, -0.35) * CFrame.Angles(0, math.rad(90), 0)
 			WeaponModelBuilder.ApplyTransform(builtWeapon, weaponBoardCF, 0, 0)

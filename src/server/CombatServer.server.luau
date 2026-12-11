@@ -91,8 +91,15 @@ local function cloneDefaultLoadout(): LoadoutPayload
 	}
 end
 
-local function makeAmmoForWeapon(weaponId: WeaponId): WeaponAmmoState
-	local stats = WeaponConfig.Weapons[weaponId]
+local function getEffectiveStats(state: PlayerCombatState, weaponId: WeaponId): WeaponStats
+	local baseStats = WeaponConfig.Weapons[weaponId]
+	local attMap = state.SelectedLoadout.Attachments
+	local equipped = if attMap ~= nil then attMap[weaponId] else nil
+	return WeaponConfig.ResolveEffectiveStats(baseStats, equipped)
+end
+
+local function makeAmmoForWeapon(state: PlayerCombatState, weaponId: WeaponId): WeaponAmmoState
+	local stats = getEffectiveStats(state, weaponId)
 	return {
 		MagAmmo = stats.MagazineSize,
 		ReserveAmmo = stats.MaxReserveAmmo,
@@ -147,8 +154,8 @@ local function resetLoadoutForCharacter(player: Player, state: PlayerCombatState
 		}
 		state.EquippedSlot = 2
 		state.AmmoByWeapon = {
-			[secId] = makeAmmoForWeapon(secId),
-			[meleeId] = makeAmmoForWeapon(meleeId),
+			[secId] = makeAmmoForWeapon(state, secId),
+			[meleeId] = makeAmmoForWeapon(state, meleeId),
 		}
 	else
 		local priId = state.SelectedLoadout.PrimaryId
@@ -159,9 +166,9 @@ local function resetLoadoutForCharacter(player: Player, state: PlayerCombatState
 		}
 		state.EquippedSlot = 1
 		state.AmmoByWeapon = {
-			[priId] = makeAmmoForWeapon(priId),
-			[secId] = makeAmmoForWeapon(secId),
-			[meleeId] = makeAmmoForWeapon(meleeId),
+			[priId] = makeAmmoForWeapon(state, priId),
+			[secId] = makeAmmoForWeapon(state, secId),
+			[meleeId] = makeAmmoForWeapon(state, meleeId),
 		}
 	end
 
@@ -298,7 +305,7 @@ local function onShootRequested(player: Player, rawOrigin: unknown, rawDirection
 	end
 
 	local weaponId = getEquippedWeaponId(state)
-	local stats: WeaponStats = WeaponConfig.Weapons[weaponId]
+	local stats: WeaponStats = getEffectiveStats(state, weaponId)
 	local isMelee = (stats.Category == "Melee")
 	local ammo = state.AmmoByWeapon[weaponId]
 	if not isMelee and (ammo == nil or ammo.MagAmmo <= 0) then
@@ -413,7 +420,7 @@ local function onReloadRequested(player: Player): ()
 	end
 
 	local weaponId = getEquippedWeaponId(state)
-	local stats = WeaponConfig.Weapons[weaponId]
+	local stats = getEffectiveStats(state, weaponId)
 	local ammo = state.AmmoByWeapon[weaponId]
 	if ammo == nil then
 		return
@@ -515,7 +522,7 @@ local function onSelectLoadoutRequested(player: Player, rawPayload: unknown): ()
 	local payload = rawPayload :: LoadoutPayload
 	local primaryStats = WeaponConfig.GetById(tostring(payload.PrimaryId))
 	local secondaryStats = WeaponConfig.GetById(tostring(payload.SecondaryId))
-	local meleeIdStr = if payload.MeleeId ~= nil then tostring(payload.MeleeId) else "KNIFE"
+	local meleeIdStr = if payload.MeleeId ~= nil then tostring(payload.MeleeId) else WeaponConfig.DefaultLoadout.MeleeId
 	local meleeStats = WeaponConfig.GetById(meleeIdStr)
 	local grenadeStats = WeaponConfig.GetGrenadeById(tostring(payload.GrenadeId))
 
@@ -547,6 +554,7 @@ local function onSelectLoadoutRequested(player: Player, rawPayload: unknown): ()
 		SecondaryId = secondaryStats.Id,
 		MeleeId = meleeStats.Id,
 		GrenadeId = grenadeStats.Id,
+		Attachments = if typeof(payload.Attachments) == "table" then payload.Attachments else nil,
 	}
 
 	-- Si la partie n'a pas encore démarré (ou en countdown), on applique immédiatement
@@ -702,7 +710,7 @@ MatchRegistry.RegisterWallBuyHandler(function(player: Player, weaponId: string, 
 
 		state.ReloadToken += 1
 		state.IsReloading = false
-		state.AmmoByWeapon[targetStats.Id] = makeAmmoForWeapon(targetStats.Id)
+		state.AmmoByWeapon[targetStats.Id] = makeAmmoForWeapon(state, targetStats.Id)
 		state.GrenadeCount = WeaponConfig.Grenades[state.GrenadeId].MaxCount
 		state.EquippedSlot = existingSlot
 		sendAmmoSync(player, state, 0)
@@ -718,7 +726,7 @@ MatchRegistry.RegisterWallBuyHandler(function(player: Player, weaponId: string, 
 	state.ReloadToken += 1
 	state.IsReloading = false
 	state.SlotWeapons[targetSlot] = targetStats.Id
-	state.AmmoByWeapon[targetStats.Id] = makeAmmoForWeapon(targetStats.Id)
+	state.AmmoByWeapon[targetStats.Id] = makeAmmoForWeapon(state, targetStats.Id)
 	state.EquippedSlot = targetSlot
 	state.EquipReadyClock = os.clock() + (targetStats.EquipTime * 0.6)
 	sendAmmoSync(player, state, 0)
@@ -736,7 +744,7 @@ MatchRegistry.RegisterAmmoDropHandler(function(player: Player): boolean
 	for _, slotIdx in { 1, 2 } do
 		local wId = state.SlotWeapons[slotIdx]
 		if wId ~= nil then
-			local stats = WeaponConfig.Weapons[wId]
+			local stats = getEffectiveStats(state, wId)
 			local ammo = state.AmmoByWeapon[wId]
 			if stats ~= nil and ammo ~= nil and stats.Category ~= "Melee" then
 				ammo.ReserveAmmo = math.min(stats.MaxReserveAmmo, ammo.ReserveAmmo + stats.MagazineSize * 2)

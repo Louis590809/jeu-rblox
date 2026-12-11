@@ -2,22 +2,56 @@
 
 export type WeaponId =
 	"M4A1"
-	| "AK47"
-	| "SCARL"
-	| "MP5"
-	| "VECTOR"
-	| "INTERVENTION"
-	| "KAR98K"
-	| "SPAS12"
-	| "GLOCK19"
-	| "DEAGLE"
-	| "KNIFE"
+	| "HK33"
+	| "HONEY_BADGER"
+	| "SKS"
+	| "MAC10"
+	| "STERLING"
+	| "BARRETT50"
+	| "SHOTGUN"
+	| "G34"
 	| "KARAMBIT"
 
 export type GrenadeId = "FRAG" | "SEMTEX" | "FLASH"
 export type WeaponCategory = "AssaultRifle" | "SMG" | "Sniper" | "Shotgun" | "Pistol" | "Melee"
 export type LoadoutSlotType = "Primary" | "Secondary" | "Melee"
 export type FireMode = "Auto" | "Semi" | "Melee"
+
+export type AttachmentSlot = "Optic" | "Muzzle" | "Underbarrel" | "Magazine"
+
+export type WeaponAttachments = {
+	Optic: string?,
+	Muzzle: string?,
+	Underbarrel: string?,
+	Magazine: string?,
+}
+
+export type AttachmentMount = {
+	Offset: CFrame,
+	Scale: number?,
+}
+
+export type AttachmentStatModifiers = {
+	DamageMult: number?,
+	RangeMult: number?,
+	RecoilMult: number?,
+	SpreadMult: number?,
+	AdsSpeedMult: number?,
+	MagazineBonus: number?,
+}
+
+export type AttachmentDefinition = {
+	Id: string,
+	Slot: AttachmentSlot,
+	DisplayName: string,
+	Description: string,
+	HideIronSights: boolean?,
+	SightOffsetAdjust: Vector3?,
+	AdsFOV: number?,
+	HasScope: boolean?,
+	ScopeZoomFOV: number?,
+	StatModifiers: AttachmentStatModifiers?,
+}
 
 export type RecoilConfig = {
 	VerticalMin: number,
@@ -64,6 +98,12 @@ export type WeaponStats = {
 	ScopeZoomFOV: number,
 	SightEyeDistance: number,
 	SightAlignOffset: Vector3,
+	MuzzleOffset: Vector3,
+	GripHandOffset: Vector3,
+	ForendHandOffset: Vector3?,
+	HasAddedIronSights: boolean?,
+	AttachmentMounts: { [AttachmentSlot]: AttachmentMount },
+	SupportedAttachments: { [AttachmentSlot]: { string } }?,
 	Recoil: RecoilConfig,
 	Spread: SpreadConfig,
 	ViewmodelColor: Color3,
@@ -105,6 +145,7 @@ export type LoadoutPayload = {
 	GrenadeId: GrenadeId,
 	PrimarySkinId: WeaponSkinId?,
 	SecondarySkinId: WeaponSkinId?,
+	Attachments: { [string]: WeaponAttachments }?,
 }
 
 export type CombatFeedbackPayload = {
@@ -155,8 +196,23 @@ local Weapons: { [WeaponId]: WeaponStats } = {
 		AdsMoveSpeed = 10.5,
 		HasScope = false,
 		ScopeZoomFOV = 54,
-		SightEyeDistance = 0.88,
-		SightAlignOffset = Vector3.new(0, 0.275, -0.02),
+		SightEyeDistance = 0.68,
+		SightAlignOffset = Vector3.new(0, 0.252, 0.02),
+		MuzzleOffset = Vector3.new(0, 0.06, -1.25),
+		GripHandOffset = Vector3.new(0, -0.18, 0.30),
+		ForendHandOffset = Vector3.new(0, -0.02, -0.52),
+		AttachmentMounts = {
+			Optic = { Offset = CFrame.new(0, 0.175, -0.05), Scale = 1.0 },
+			Muzzle = { Offset = CFrame.new(0, 0.06, -1.25), Scale = 0.9 },
+			Underbarrel = { Offset = CFrame.new(0, -0.04, -0.58), Scale = 1.0 },
+			Magazine = { Offset = CFrame.new(0, -0.18, -0.09), Scale = 1.0 },
+		},
+		SupportedAttachments = {
+			Optic = { "RED_DOT", "HOLO_SIGHT", "ACOG_4X" },
+			Muzzle = { "SUPPRESSOR", "COMPENSATOR" },
+			Underbarrel = { "VERTICAL_GRIP" },
+			Magazine = { "EXTENDED_MAG" },
+		},
 		Recoil = {
 			VerticalMin = 0.8,
 			VerticalMax = 1.18,
@@ -172,327 +228,425 @@ local Weapons: { [WeaponId]: WeaponStats } = {
 			MaxDeg = 5.2,
 			DecayPerSec = 9.5,
 		},
-		ViewmodelColor = Color3.fromRGB(54, 58, 66),
-		AccentColor = Color3.fromRGB(30, 32, 36),
-		ViewmodelSize = Vector3.new(0.24, 0.28, 1.85),
+		ViewmodelColor = Color3.fromRGB(64, 68, 76),
+		AccentColor = Color3.fromRGB(44, 46, 52),
+		ViewmodelSize = Vector3.new(0.24, 0.28, 2.15),
 	},
 
-	AK47 = {
-		Id = "AK47",
-		DisplayName = "AK-47 Kalash",
+	HK33 = {
+		Id = "HK33",
+		DisplayName = "HK33 Tactical",
 		Category = "AssaultRifle",
 		CategoryLabel = "Fusil d'assaut",
 		SlotType = "Primary",
-		ModelStyle = "AR_AK",
-		FireMode = "Auto",
-		Pellets = 1,
-		Damage = 36,
-		HeadshotMultiplier = 1.55,
-		FireRateRPM = 600,
-		Range = 460,
-		MagazineSize = 30,
-		MaxReserveAmmo = 120,
-		ReloadTime = 2.35,
-		EquipTime = 0.32,
-		BaseFOV = 75,
-		AdsFOV = 54,
-		AdsSpeed = 14,
-		AdsSensitivityMultiplier = 0.65,
-		WalkSpeed = 14.5,
-		SprintSpeed = 22.5,
-		AdsMoveSpeed = 10.0,
-		HasScope = false,
-		ScopeZoomFOV = 54,
-		SightEyeDistance = 0.90,
-		SightAlignOffset = Vector3.new(0, 0.265, -0.02),
-		Recoil = {
-			VerticalMin = 1.15,
-			VerticalMax = 1.65,
-			HorizontalMax = 0.65,
-			AdsMultiplier = 0.68,
-			RecoverySpeed = 12,
-		},
-		Spread = {
-			BaseDeg = 2.5,
-			AdsDeg = 0.20,
-			MovePenaltyDeg = 1.8,
-			PerShotDeg = 0.36,
-			MaxDeg = 5.8,
-			DecayPerSec = 8.5,
-		},
-		ViewmodelColor = Color3.fromRGB(48, 50, 54),
-		AccentColor = Color3.fromRGB(122, 76, 44),
-		ViewmodelSize = Vector3.new(0.24, 0.28, 1.95),
-	},
-
-	SCARL = {
-		Id = "SCARL",
-		DisplayName = "SCAR-L Mk16",
-		Category = "AssaultRifle",
-		CategoryLabel = "Fusil d'assaut",
-		SlotType = "Primary",
-		ModelStyle = "AR_SCAR",
+		ModelStyle = "AR_HK33",
 		FireMode = "Auto",
 		Pellets = 1,
 		Damage = 31,
-		HeadshotMultiplier = 1.5,
-		FireRateRPM = 670,
-		Range = 480,
+		HeadshotMultiplier = 1.55,
+		FireRateRPM = 700,
+		Range = 475,
 		MagazineSize = 30,
 		MaxReserveAmmo = 120,
-		ReloadTime = 2.05,
-		EquipTime = 0.28,
+		ReloadTime = 2.15,
+		EquipTime = 0.29,
 		BaseFOV = 75,
 		AdsFOV = 52,
 		AdsSpeed = 15.5,
 		AdsSensitivityMultiplier = 0.64,
-		WalkSpeed = 15,
-		SprintSpeed = 23,
-		AdsMoveSpeed = 10.5,
+		WalkSpeed = 14.8,
+		SprintSpeed = 22.8,
+		AdsMoveSpeed = 10.2,
 		HasScope = false,
 		ScopeZoomFOV = 52,
-		SightEyeDistance = 0.88,
-		SightAlignOffset = Vector3.new(0, 0.285, -0.02),
+		SightEyeDistance = 0.65,
+		SightAlignOffset = Vector3.new(0, 0.205, 0.12),
+		MuzzleOffset = Vector3.new(0, 0.06, -1.17),
+		GripHandOffset = Vector3.new(0, -0.22, 0.32),
+		ForendHandOffset = Vector3.new(0, 0.0, -0.48),
+		AttachmentMounts = {
+			Optic = { Offset = CFrame.new(0, 0.165, 0.05), Scale = 1.0 },
+			Muzzle = { Offset = CFrame.new(0, 0.06, -1.17), Scale = 0.9 },
+			Underbarrel = { Offset = CFrame.new(0, -0.01, -0.50), Scale = 1.0 },
+			Magazine = { Offset = CFrame.new(0, -0.22, -0.11), Scale = 1.0 },
+		},
+		SupportedAttachments = {
+			Optic = { "RED_DOT", "HOLO_SIGHT", "ACOG_4X" },
+			Muzzle = { "SUPPRESSOR", "COMPENSATOR" },
+			Underbarrel = { "VERTICAL_GRIP" },
+			Magazine = { "EXTENDED_MAG" },
+		},
 		Recoil = {
-			VerticalMin = 0.72,
-			VerticalMax = 1.05,
-			HorizontalMax = 0.32,
-			AdsMultiplier = 0.60,
-			RecoverySpeed = 15,
+			VerticalMin = 0.85,
+			VerticalMax = 1.24,
+			HorizontalMax = 0.38,
+			AdsMultiplier = 0.62,
+			RecoverySpeed = 14.5,
 		},
 		Spread = {
-			BaseDeg = 2.0,
-			AdsDeg = 0.10,
-			MovePenaltyDeg = 1.4,
-			PerShotDeg = 0.26,
-			MaxDeg = 4.8,
-			DecayPerSec = 10.0,
+			BaseDeg = 2.1,
+			AdsDeg = 0.12,
+			MovePenaltyDeg = 1.5,
+			PerShotDeg = 0.28,
+			MaxDeg = 5.0,
+			DecayPerSec = 9.8,
 		},
-		ViewmodelColor = Color3.fromRGB(168, 148, 112),
-		AccentColor = Color3.fromRGB(45, 48, 54),
-		ViewmodelSize = Vector3.new(0.25, 0.30, 1.90),
+		ViewmodelColor = Color3.fromRGB(60, 64, 70),
+		AccentColor = Color3.fromRGB(36, 38, 42),
+		ViewmodelSize = Vector3.new(0.24, 0.28, 2.20),
 	},
 
-	MP5 = {
-		Id = "MP5",
-		DisplayName = "Lachmann MP5",
-		Category = "SMG",
-		CategoryLabel = "Mitraillette",
+	HONEY_BADGER = {
+		Id = "HONEY_BADGER",
+		DisplayName = "Q Honey Badger",
+		Category = "AssaultRifle",
+		CategoryLabel = "Fusil d'assaut",
 		SlotType = "Primary",
-		ModelStyle = "SMG_MP5",
+		ModelStyle = "AR_HONEY_BADGER",
 		FireMode = "Auto",
 		Pellets = 1,
-		Damage = 23,
-		HeadshotMultiplier = 1.4,
-		FireRateRPM = 900,
-		Range = 240,
-		MagazineSize = 35,
-		MaxReserveAmmo = 140,
-		ReloadTime = 1.7,
-		EquipTime = 0.22,
+		Damage = 29,
+		HeadshotMultiplier = 1.5,
+		FireRateRPM = 820,
+		Range = 390,
+		MagazineSize = 30,
+		MaxReserveAmmo = 150,
+		ReloadTime = 1.9,
+		EquipTime = 0.24,
 		BaseFOV = 75,
-		AdsFOV = 60,
-		AdsSpeed = 20,
-		AdsSensitivityMultiplier = 0.76,
-		WalkSpeed = 17,
-		SprintSpeed = 25.5,
-		AdsMoveSpeed = 13.5,
+		AdsFOV = 56,
+		AdsSpeed = 18,
+		AdsSensitivityMultiplier = 0.68,
+		WalkSpeed = 15.8,
+		SprintSpeed = 24.0,
+		AdsMoveSpeed = 11.5,
 		HasScope = false,
-		ScopeZoomFOV = 60,
-		SightEyeDistance = 0.82,
-		SightAlignOffset = Vector3.new(0, 0.265, -0.02),
+		ScopeZoomFOV = 56,
+		SightEyeDistance = 0.64,
+		SightAlignOffset = Vector3.new(0, 0.223, 0.10),
+		MuzzleOffset = Vector3.new(0, 0.05, -1.14),
+		GripHandOffset = Vector3.new(0, -0.20, 0.24),
+		ForendHandOffset = Vector3.new(0, -0.01, -0.45),
+		AttachmentMounts = {
+			Optic = { Offset = CFrame.new(0, 0.145, -0.02), Scale = 0.98 },
+			Muzzle = { Offset = CFrame.new(0, 0.05, -1.14), Scale = 0.9 },
+			Underbarrel = { Offset = CFrame.new(0, -0.01, -0.48), Scale = 1.0 },
+			Magazine = { Offset = CFrame.new(0, -0.20, -0.12), Scale = 1.0 },
+		},
+		SupportedAttachments = {
+			Optic = { "RED_DOT", "HOLO_SIGHT" },
+			Underbarrel = { "VERTICAL_GRIP" },
+			Magazine = { "EXTENDED_MAG" },
+		},
 		Recoil = {
-			VerticalMin = 0.65,
-			VerticalMax = 0.98,
-			HorizontalMax = 0.52,
-			AdsMultiplier = 0.68,
+			VerticalMin = 0.68,
+			VerticalMax = 1.02,
+			HorizontalMax = 0.36,
+			AdsMultiplier = 0.60,
 			RecoverySpeed = 16,
 		},
 		Spread = {
-			BaseDeg = 1.6,
-			AdsDeg = 0.28,
-			MovePenaltyDeg = 0.95,
-			PerShotDeg = 0.24,
-			MaxDeg = 4.4,
-			DecayPerSec = 11.5,
+			BaseDeg = 1.9,
+			AdsDeg = 0.14,
+			MovePenaltyDeg = 1.35,
+			PerShotDeg = 0.26,
+			MaxDeg = 4.6,
+			DecayPerSec = 10.5,
 		},
-		ViewmodelColor = Color3.fromRGB(40, 44, 52),
-		AccentColor = Color3.fromRGB(24, 26, 30),
-		ViewmodelSize = Vector3.new(0.22, 0.26, 1.48),
+		ViewmodelColor = Color3.fromRGB(178, 160, 118),
+		AccentColor = Color3.fromRGB(84, 88, 94),
+		ViewmodelSize = Vector3.new(0.22, 0.28, 2.05),
 	},
 
-	VECTOR = {
-		Id = "VECTOR",
-		DisplayName = "KRISS Vector .45",
+	SKS = {
+		Id = "SKS",
+		DisplayName = "SKS Marksman",
+		Category = "AssaultRifle",
+		CategoryLabel = "Fusil semi-auto",
+		SlotType = "Primary",
+		ModelStyle = "AR_SKS",
+		FireMode = "Semi",
+		Pellets = 1,
+		Damage = 48,
+		HeadshotMultiplier = 1.85,
+		FireRateRPM = 310,
+		Range = 620,
+		MagazineSize = 20,
+		MaxReserveAmmo = 100,
+		ReloadTime = 2.2,
+		EquipTime = 0.30,
+		BaseFOV = 75,
+		AdsFOV = 46,
+		AdsSpeed = 15,
+		AdsSensitivityMultiplier = 0.56,
+		WalkSpeed = 14.5,
+		SprintSpeed = 22.0,
+		AdsMoveSpeed = 9.5,
+		HasScope = false,
+		ScopeZoomFOV = 46,
+		SightEyeDistance = 0.72,
+		SightAlignOffset = Vector3.new(0, 0.171, 0.05),
+		MuzzleOffset = Vector3.new(0, 0.08, -1.22),
+		GripHandOffset = Vector3.new(0, -0.10, 0.35),
+		ForendHandOffset = Vector3.new(0, 0.0, -0.45),
+		AttachmentMounts = {
+			Optic = { Offset = CFrame.new(0, 0.145, 0.06), Scale = 0.95 },
+			Muzzle = { Offset = CFrame.new(0, 0.08, -1.22), Scale = 0.85 },
+			Underbarrel = { Offset = CFrame.new(0, 0.01, -0.45), Scale = 0.95 },
+			Magazine = { Offset = CFrame.new(0, -0.08, -0.14), Scale = 1.0 },
+		},
+		SupportedAttachments = {
+			Optic = { "RED_DOT", "ACOG_4X" },
+			Muzzle = { "SUPPRESSOR", "COMPENSATOR" },
+			Magazine = { "EXTENDED_MAG" },
+		},
+		Recoil = {
+			VerticalMin = 1.45,
+			VerticalMax = 1.95,
+			HorizontalMax = 0.45,
+			AdsMultiplier = 0.66,
+			RecoverySpeed = 12,
+		},
+		Spread = {
+			BaseDeg = 2.6,
+			AdsDeg = 0.05,
+			MovePenaltyDeg = 1.8,
+			PerShotDeg = 0.55,
+			MaxDeg = 6.0,
+			DecayPerSec = 9.0,
+		},
+		ViewmodelColor = Color3.fromRGB(124, 78, 48),
+		AccentColor = Color3.fromRGB(46, 48, 52),
+		ViewmodelSize = Vector3.new(0.22, 0.26, 2.35),
+	},
+
+	MAC10 = {
+		Id = "MAC10",
+		DisplayName = "MAC-10",
 		Category = "SMG",
 		CategoryLabel = "Mitraillette",
 		SlotType = "Primary",
-		ModelStyle = "SMG_VECTOR",
+		ModelStyle = "SMG_MAC10",
 		FireMode = "Auto",
 		Pellets = 1,
 		Damage = 20,
 		HeadshotMultiplier = 1.4,
-		FireRateRPM = 1120,
-		Range = 210,
+		FireRateRPM = 1080,
+		Range = 200,
 		MagazineSize = 32,
 		MaxReserveAmmo = 160,
 		ReloadTime = 1.65,
-		EquipTime = 0.20,
+		EquipTime = 0.19,
 		BaseFOV = 75,
 		AdsFOV = 60,
 		AdsSpeed = 21,
 		AdsSensitivityMultiplier = 0.78,
-		WalkSpeed = 17.4,
+		WalkSpeed = 17.5,
 		SprintSpeed = 26.0,
 		AdsMoveSpeed = 14.0,
 		HasScope = false,
 		ScopeZoomFOV = 60,
-		SightEyeDistance = 0.80,
-		SightAlignOffset = Vector3.new(0, 0.275, -0.02),
+		SightEyeDistance = 0.58,
+		SightAlignOffset = Vector3.new(0, 0.255, 0.30),
+		MuzzleOffset = Vector3.new(0, 0.13, -0.78),
+		GripHandOffset = Vector3.new(0, -0.22, 0.10),
+		ForendHandOffset = Vector3.new(0, -0.02, -0.45),
+		AttachmentMounts = {
+			Optic = { Offset = CFrame.new(0, 0.24, 0.05), Scale = 0.88 },
+			Muzzle = { Offset = CFrame.new(0, 0.13, -0.78), Scale = 0.85 },
+			Underbarrel = { Offset = CFrame.new(0, 0.0, -0.45), Scale = 0.85 },
+			Magazine = { Offset = CFrame.new(0, -0.45, -0.02), Scale = 1.0 },
+		},
+		SupportedAttachments = {
+			Optic = { "RED_DOT" },
+			Muzzle = { "SUPPRESSOR", "COMPENSATOR" },
+			Magazine = { "EXTENDED_MAG" },
+		},
 		Recoil = {
-			VerticalMin = 0.55,
-			VerticalMax = 0.86,
-			HorizontalMax = 0.48,
-			AdsMultiplier = 0.62,
-			RecoverySpeed = 18,
+			VerticalMin = 0.62,
+			VerticalMax = 0.96,
+			HorizontalMax = 0.56,
+			AdsMultiplier = 0.66,
+			RecoverySpeed = 17,
 		},
 		Spread = {
-			BaseDeg = 1.5,
-			AdsDeg = 0.26,
-			MovePenaltyDeg = 0.9,
-			PerShotDeg = 0.20,
-			MaxDeg = 4.2,
+			BaseDeg = 1.7,
+			AdsDeg = 0.30,
+			MovePenaltyDeg = 0.95,
+			PerShotDeg = 0.22,
+			MaxDeg = 4.6,
 			DecayPerSec = 12.0,
 		},
-		ViewmodelColor = Color3.fromRGB(52, 56, 62),
-		AccentColor = Color3.fromRGB(26, 28, 32),
-		ViewmodelSize = Vector3.new(0.22, 0.30, 1.38),
+		ViewmodelColor = Color3.fromRGB(58, 62, 68),
+		AccentColor = Color3.fromRGB(32, 34, 38),
+		ViewmodelSize = Vector3.new(0.22, 0.32, 1.35),
 	},
 
-	INTERVENTION = {
-		Id = "INTERVENTION",
-		DisplayName = "FJX Intervention",
+	STERLING = {
+		Id = "STERLING",
+		DisplayName = "Sterling L2A3",
+		Category = "SMG",
+		CategoryLabel = "Mitraillette",
+		SlotType = "Primary",
+		ModelStyle = "SMG_STERLING",
+		FireMode = "Auto",
+		Pellets = 1,
+		Damage = 25,
+		HeadshotMultiplier = 1.45,
+		FireRateRPM = 740,
+		Range = 250,
+		MagazineSize = 34,
+		MaxReserveAmmo = 136,
+		ReloadTime = 1.85,
+		EquipTime = 0.23,
+		BaseFOV = 75,
+		AdsFOV = 58,
+		AdsSpeed = 19,
+		AdsSensitivityMultiplier = 0.74,
+		WalkSpeed = 16.8,
+		SprintSpeed = 25.2,
+		AdsMoveSpeed = 13.0,
+		HasScope = false,
+		ScopeZoomFOV = 58,
+		SightEyeDistance = 0.74,
+		SightAlignOffset = Vector3.new(0, 0.168, 0.02),
+		MuzzleOffset = Vector3.new(0, 0.10, -0.95),
+		GripHandOffset = Vector3.new(0, -0.18, 0.18),
+		ForendHandOffset = Vector3.new(0, 0.04, -0.46),
+		AttachmentMounts = {
+			Optic = { Offset = CFrame.new(0, 0.16, 0.08), Scale = 0.9 },
+			Muzzle = { Offset = CFrame.new(0, 0.10, -0.95), Scale = 0.85 },
+			Underbarrel = { Offset = CFrame.new(0, 0.02, -0.48), Scale = 0.9 },
+			Magazine = { Offset = CFrame.new(-0.16, 0.02, -0.18), Scale = 1.0 },
+		},
+		SupportedAttachments = {
+			Optic = { "RED_DOT", "HOLO_SIGHT" },
+			Muzzle = { "SUPPRESSOR", "COMPENSATOR" },
+			Magazine = { "EXTENDED_MAG" },
+		},
+		Recoil = {
+			VerticalMin = 0.58,
+			VerticalMax = 0.88,
+			HorizontalMax = 0.40,
+			AdsMultiplier = 0.62,
+			RecoverySpeed = 16.5,
+		},
+		Spread = {
+			BaseDeg = 1.6,
+			AdsDeg = 0.22,
+			MovePenaltyDeg = 0.95,
+			PerShotDeg = 0.22,
+			MaxDeg = 4.2,
+			DecayPerSec = 11.5,
+		},
+		ViewmodelColor = Color3.fromRGB(56, 60, 66),
+		AccentColor = Color3.fromRGB(34, 36, 40),
+		ViewmodelSize = Vector3.new(0.24, 0.26, 1.55),
+	},
+
+	BARRETT50 = {
+		Id = "BARRETT50",
+		DisplayName = "Barrett M82 .50",
 		Category = "Sniper",
 		CategoryLabel = "Fusil de précision",
 		SlotType = "Primary",
-		ModelStyle = "SNIPER_INTERVENTION",
+		ModelStyle = "SNIPER_BARRETT",
 		FireMode = "Semi",
 		Pellets = 1,
-		Damage = 92,
+		Damage = 98,
 		HeadshotMultiplier = 2.0,
-		FireRateRPM = 52,
+		FireRateRPM = 48,
 		Range = 1000,
 		MagazineSize = 5,
 		MaxReserveAmmo = 25,
-		ReloadTime = 2.85,
-		EquipTime = 0.42,
+		ReloadTime = 2.95,
+		EquipTime = 0.44,
 		BaseFOV = 75,
-		AdsFOV = 22,
-		AdsSpeed = 11,
-		AdsSensitivityMultiplier = 0.28,
-		WalkSpeed = 13,
-		SprintSpeed = 20.5,
-		AdsMoveSpeed = 6.8,
+		AdsFOV = 20,
+		AdsSpeed = 10.5,
+		AdsSensitivityMultiplier = 0.26,
+		WalkSpeed = 12.8,
+		SprintSpeed = 20.0,
+		AdsMoveSpeed = 6.5,
 		HasScope = true,
-		ScopeZoomFOV = 22,
-		SightEyeDistance = 0.85,
-		SightAlignOffset = Vector3.new(0, 0.32, 0),
+		ScopeZoomFOV = 20,
+		SightEyeDistance = 0.65,
+		SightAlignOffset = Vector3.new(0, 0.212, 0.08),
+		MuzzleOffset = Vector3.new(0, 0.06, -1.69),
+		GripHandOffset = Vector3.new(0, -0.18, 0.34),
+		ForendHandOffset = Vector3.new(0, -0.02, -0.45),
+		AttachmentMounts = {
+			Optic = { Offset = CFrame.new(0, 0.21, 0.08), Scale = 1.1 },
+			Muzzle = { Offset = CFrame.new(0, 0.06, -1.69), Scale = 1.1 },
+			Underbarrel = { Offset = CFrame.new(0, -0.05, -0.62), Scale = 1.0 },
+			Magazine = { Offset = CFrame.new(0, -0.14, 0.02), Scale = 1.0 },
+		},
+		SupportedAttachments = {
+			Muzzle = { "SUPPRESSOR" },
+			Magazine = { "EXTENDED_MAG" },
+		},
 		Recoil = {
-			VerticalMin = 3.8,
-			VerticalMax = 4.6,
-			HorizontalMax = 0.85,
+			VerticalMin = 4.1,
+			VerticalMax = 4.9,
+			HorizontalMax = 0.90,
 			AdsMultiplier = 0.75,
-			RecoverySpeed = 8,
+			RecoverySpeed = 7.5,
 		},
 		Spread = {
-			BaseDeg = 5.2,
+			BaseDeg = 5.4,
 			AdsDeg = 0.01,
-			MovePenaltyDeg = 2.8,
-			PerShotDeg = 2.0,
+			MovePenaltyDeg = 2.9,
+			PerShotDeg = 2.1,
 			MaxDeg = 8.5,
 			DecayPerSec = 6.0,
 		},
-		ViewmodelColor = Color3.fromRGB(78, 74, 62),
-		AccentColor = Color3.fromRGB(32, 34, 38),
-		ViewmodelSize = Vector3.new(0.24, 0.30, 2.45),
+		ViewmodelColor = Color3.fromRGB(78, 76, 66),
+		AccentColor = Color3.fromRGB(38, 40, 44),
+		ViewmodelSize = Vector3.new(0.24, 0.32, 2.95),
 	},
 
-	KAR98K = {
-		Id = "KAR98K",
-		DisplayName = "Kar98k Marksman",
-		Category = "Sniper",
-		CategoryLabel = "Fusil de précision",
-		SlotType = "Primary",
-		ModelStyle = "SNIPER_KAR98",
-		FireMode = "Semi",
-		Pellets = 1,
-		Damage = 82,
-		HeadshotMultiplier = 2.1,
-		FireRateRPM = 64,
-		Range = 900,
-		MagazineSize = 5,
-		MaxReserveAmmo = 30,
-		ReloadTime = 2.4,
-		EquipTime = 0.34,
-		BaseFOV = 75,
-		AdsFOV = 28,
-		AdsSpeed = 14.5,
-		AdsSensitivityMultiplier = 0.36,
-		WalkSpeed = 14.5,
-		SprintSpeed = 22,
-		AdsMoveSpeed = 8.5,
-		HasScope = true,
-		ScopeZoomFOV = 28,
-		SightEyeDistance = 0.85,
-		SightAlignOffset = Vector3.new(0, 0.28, 0),
-		Recoil = {
-			VerticalMin = 3.1,
-			VerticalMax = 3.9,
-			HorizontalMax = 0.7,
-			AdsMultiplier = 0.72,
-			RecoverySpeed = 9.5,
-		},
-		Spread = {
-			BaseDeg = 4.4,
-			AdsDeg = 0.01,
-			MovePenaltyDeg = 2.4,
-			PerShotDeg = 1.6,
-			MaxDeg = 7.5,
-			DecayPerSec = 7.0,
-		},
-		ViewmodelColor = Color3.fromRGB(116, 74, 42),
-		AccentColor = Color3.fromRGB(36, 38, 42),
-		ViewmodelSize = Vector3.new(0.22, 0.26, 2.25),
-	},
-
-	SPAS12 = {
-		Id = "SPAS12",
-		DisplayName = "SPAS-12 Tactical",
+	SHOTGUN = {
+		Id = "SHOTGUN",
+		DisplayName = "Pompe Tactique M870",
 		Category = "Shotgun",
 		CategoryLabel = "Fusil à pompe",
 		SlotType = "Primary",
-		ModelStyle = "SHOTGUN_SPAS12",
+		ModelStyle = "SHOTGUN_PUMP",
 		FireMode = "Semi",
 		Pellets = 8,
-		Damage = 18, -- x8 plombs = 144 max à bout portant
+		Damage = 18,
 		HeadshotMultiplier = 1.35,
-		FireRateRPM = 95,
+		FireRateRPM = 92,
 		Range = 95,
 		MagazineSize = 8,
 		MaxReserveAmmo = 32,
 		ReloadTime = 2.25,
 		EquipTime = 0.30,
 		BaseFOV = 75,
-		AdsFOV = 62,
+		AdsFOV = 60,
 		AdsSpeed = 16,
 		AdsSensitivityMultiplier = 0.78,
 		WalkSpeed = 15.8,
 		SprintSpeed = 24.0,
 		AdsMoveSpeed = 11.5,
 		HasScope = false,
-		ScopeZoomFOV = 62,
-		SightEyeDistance = 0.88,
-		SightAlignOffset = Vector3.new(0, 0.255, -0.02),
+		ScopeZoomFOV = 60,
+		SightEyeDistance = 0.68,
+		SightAlignOffset = Vector3.new(0, 0.165, 0.08),
+		MuzzleOffset = Vector3.new(0, 0.11, -1.17),
+		GripHandOffset = Vector3.new(0, -0.10, 0.35),
+		ForendHandOffset = Vector3.new(0, 0.01, -0.50),
+		HasAddedIronSights = true,
+		AttachmentMounts = {
+			Optic = { Offset = CFrame.new(0, 0.145, 0.05), Scale = 0.95 },
+			Muzzle = { Offset = CFrame.new(0, 0.11, -1.17), Scale = 0.95 },
+			Underbarrel = { Offset = CFrame.new(0, 0.02, -0.55), Scale = 0.95 },
+			Magazine = { Offset = CFrame.new(0, 0.04, -0.35), Scale = 1.0 },
+		},
+		SupportedAttachments = {
+			Optic = { "RED_DOT", "HOLO_SIGHT" },
+			Muzzle = { "SUPPRESSOR" },
+		},
 		Recoil = {
 			VerticalMin = 2.8,
 			VerticalMax = 3.5,
@@ -502,164 +656,81 @@ local Weapons: { [WeaponId]: WeaponStats } = {
 		},
 		Spread = {
 			BaseDeg = 4.6,
-			AdsDeg = 2.8,
+			AdsDeg = 2.6,
 			MovePenaltyDeg = 1.1,
 			PerShotDeg = 0.8,
 			MaxDeg = 7.0,
 			DecayPerSec = 8.0,
 		},
-		ViewmodelColor = Color3.fromRGB(44, 48, 54),
-		AccentColor = Color3.fromRGB(24, 26, 30),
-		ViewmodelSize = Vector3.new(0.24, 0.28, 1.85),
+		ViewmodelColor = Color3.fromRGB(52, 56, 62),
+		AccentColor = Color3.fromRGB(34, 36, 40),
+		ViewmodelSize = Vector3.new(0.22, 0.26, 2.15),
 	},
 
-	GLOCK19 = {
-		Id = "GLOCK19",
-		DisplayName = "Glock 19",
+	G34 = {
+		Id = "G34",
+		DisplayName = "Glock 34 Gen 6",
 		Category = "Pistol",
 		CategoryLabel = "Arme de poing",
 		SlotType = "Secondary",
-		ModelStyle = "PISTOL_GLOCK",
+		ModelStyle = "PISTOL_G34",
 		FireMode = "Semi",
 		Pellets = 1,
-		Damage = 26,
-		HeadshotMultiplier = 1.6,
-		FireRateRPM = 420,
-		Range = 200,
-		MagazineSize = 15,
-		MaxReserveAmmo = 60,
+		Damage = 28,
+		HeadshotMultiplier = 1.65,
+		FireRateRPM = 430,
+		Range = 215,
+		MagazineSize = 17,
+		MaxReserveAmmo = 68,
 		ReloadTime = 1.45,
 		EquipTime = 0.18,
 		BaseFOV = 75,
 		AdsFOV = 62,
 		AdsSpeed = 22,
 		AdsSensitivityMultiplier = 0.82,
-		WalkSpeed = 17.5,
+		WalkSpeed = 17.6,
 		SprintSpeed = 26.0,
 		AdsMoveSpeed = 14.5,
 		HasScope = false,
 		ScopeZoomFOV = 62,
-		SightEyeDistance = 0.95,
-		SightAlignOffset = Vector3.new(0, 0.205, 0),
+		SightEyeDistance = 0.72,
+		SightAlignOffset = Vector3.new(0, 0.176, 0.16),
+		MuzzleOffset = Vector3.new(0, 0.12, -0.47),
+		GripHandOffset = Vector3.new(0, -0.18, 0.22),
+		AttachmentMounts = {
+			Optic = { Offset = CFrame.new(0, 0.182, 0.16), Scale = 0.75 },
+			Muzzle = { Offset = CFrame.new(0, 0.12, -0.47), Scale = 0.72 },
+			Underbarrel = { Offset = CFrame.new(0, 0.04, -0.28), Scale = 0.75 },
+			Magazine = { Offset = CFrame.new(0, -0.24, 0.24), Scale = 0.9 },
+		},
+		SupportedAttachments = {
+			Optic = { "RED_DOT" },
+			Muzzle = { "SUPPRESSOR", "COMPENSATOR" },
+			Magazine = { "EXTENDED_MAG" },
+		},
 		Recoil = {
-			VerticalMin = 0.95,
-			VerticalMax = 1.35,
-			HorizontalMax = 0.4,
-			AdsMultiplier = 0.65,
+			VerticalMin = 0.92,
+			VerticalMax = 1.32,
+			HorizontalMax = 0.38,
+			AdsMultiplier = 0.64,
 			RecoverySpeed = 16,
 		},
 		Spread = {
-			BaseDeg = 1.8,
-			AdsDeg = 0.22,
-			MovePenaltyDeg = 0.9,
-			PerShotDeg = 0.35,
-			MaxDeg = 4.5,
-			DecayPerSec = 11.0,
+			BaseDeg = 1.75,
+			AdsDeg = 0.20,
+			MovePenaltyDeg = 0.88,
+			PerShotDeg = 0.34,
+			MaxDeg = 4.4,
+			DecayPerSec = 11.2,
 		},
-		ViewmodelColor = Color3.fromRGB(42, 46, 52),
-		AccentColor = Color3.fromRGB(24, 26, 30),
-		ViewmodelSize = Vector3.new(0.16, 0.20, 0.88),
-	},
-
-	DEAGLE = {
-		Id = "DEAGLE",
-		DisplayName = "Desert Eagle .50",
-		Category = "Pistol",
-		CategoryLabel = "Arme de poing",
-		SlotType = "Secondary",
-		ModelStyle = "PISTOL_DEAGLE",
-		FireMode = "Semi",
-		Pellets = 1,
-		Damage = 52,
-		HeadshotMultiplier = 1.9,
-		FireRateRPM = 190,
-		Range = 280,
-		MagazineSize = 7,
-		MaxReserveAmmo = 35,
-		ReloadTime = 1.85,
-		EquipTime = 0.24,
-		BaseFOV = 75,
-		AdsFOV = 60,
-		AdsSpeed = 18,
-		AdsSensitivityMultiplier = 0.78,
-		WalkSpeed = 16.8,
-		SprintSpeed = 25.0,
-		AdsMoveSpeed = 13.5,
-		HasScope = false,
-		ScopeZoomFOV = 60,
-		SightEyeDistance = 0.95,
-		SightAlignOffset = Vector3.new(0, 0.22, 0),
-		Recoil = {
-			VerticalMin = 2.4,
-			VerticalMax = 3.1,
-			HorizontalMax = 0.75,
-			AdsMultiplier = 0.70,
-			RecoverySpeed = 11,
-		},
-		Spread = {
-			BaseDeg = 2.4,
-			AdsDeg = 0.16,
-			MovePenaltyDeg = 1.2,
-			PerShotDeg = 0.9,
-			MaxDeg = 5.5,
-			DecayPerSec = 9.0,
-		},
-		ViewmodelColor = Color3.fromRGB(165, 170, 178),
-		AccentColor = Color3.fromRGB(36, 38, 42),
-		ViewmodelSize = Vector3.new(0.18, 0.22, 1.05),
-	},
-
-	KNIFE = {
-		Id = "KNIFE",
-		DisplayName = "Couteau Tactique",
-		Category = "Melee",
-		CategoryLabel = "Corps à corps",
-		SlotType = "Melee",
-		ModelStyle = "MELEE_KNIFE",
-		FireMode = "Melee",
-		Pellets = 1,
-		Damage = 140,
-		HeadshotMultiplier = 1.6,
-		FireRateRPM = 115,
-		Range = 8.2,
-		MagazineSize = 0,
-		MaxReserveAmmo = 0,
-		ReloadTime = 0,
-		EquipTime = 0.14,
-		BaseFOV = 75,
-		AdsFOV = 75,
-		AdsSpeed = 16,
-		AdsSensitivityMultiplier = 1.0,
-		WalkSpeed = 20.0,
-		SprintSpeed = 29.5,
-		AdsMoveSpeed = 20.0,
-		HasScope = false,
-		ScopeZoomFOV = 75,
-		SightEyeDistance = 0.85,
-		SightAlignOffset = Vector3.new(0, 0.1, 0),
-		Recoil = {
-			VerticalMin = 0,
-			VerticalMax = 0,
-			HorizontalMax = 0,
-			AdsMultiplier = 1,
-			RecoverySpeed = 16,
-		},
-		Spread = {
-			BaseDeg = 0,
-			AdsDeg = 0,
-			MovePenaltyDeg = 0,
-			PerShotDeg = 0,
-			MaxDeg = 0,
-			DecayPerSec = 10,
-		},
-		ViewmodelColor = Color3.fromRGB(182, 188, 198),
-		AccentColor = Color3.fromRGB(28, 32, 36),
-		ViewmodelSize = Vector3.new(0.10, 0.14, 0.85),
+		ViewmodelColor = Color3.fromRGB(52, 56, 64),
+		AccentColor = Color3.fromRGB(32, 34, 38),
+		ViewmodelSize = Vector3.new(0.16, 0.22, 0.86),
 	},
 
 	KARAMBIT = {
 		Id = "KARAMBIT",
-		DisplayName = "Karambit Fade",
+		DisplayName = "Karambit",
 		Category = "Melee",
 		CategoryLabel = "Corps à corps",
 		SlotType = "Melee",
@@ -685,6 +756,9 @@ local Weapons: { [WeaponId]: WeaponStats } = {
 		ScopeZoomFOV = 75,
 		SightEyeDistance = 0.85,
 		SightAlignOffset = Vector3.new(0, 0.1, 0),
+		MuzzleOffset = Vector3.new(0, 0.0, -0.48),
+		GripHandOffset = Vector3.new(0, 0.02, 0.04),
+		AttachmentMounts = {},
 		Recoil = {
 			VerticalMin = 0,
 			VerticalMax = 0,
@@ -700,10 +774,84 @@ local Weapons: { [WeaponId]: WeaponStats } = {
 			MaxDeg = 0,
 			DecayPerSec = 10,
 		},
-		ViewmodelColor = Color3.fromRGB(235, 132, 68),
-		AccentColor = Color3.fromRGB(145, 56, 175),
-		ViewmodelSize = Vector3.new(0.10, 0.14, 0.80),
+		ViewmodelColor = Color3.fromRGB(215, 220, 228),
+		AccentColor = Color3.fromRGB(32, 34, 38),
+		ViewmodelSize = Vector3.new(0.10, 0.16, 0.72),
 	},
+}
+
+-- Catalogue extensible d'équipements / accessoires d'armes (Optiques, Canons, Poignées, Chargeurs)
+local Attachments: { [string]: AttachmentDefinition } = {
+	RED_DOT = {
+		Id = "RED_DOT",
+		Slot = "Optic",
+		DisplayName = "Viseur Point Rouge",
+		Description = "Optique réflexe claire pour acquisition rapide à courte/moyenne portée.",
+		HideIronSights = true,
+		SightOffsetAdjust = Vector3.new(0, 0.055, 0),
+		AdsFOV = 56,
+		StatModifiers = { AdsSpeedMult = 1.08, SpreadMult = 0.88 },
+	},
+	HOLO_SIGHT = {
+		Id = "HOLO_SIGHT",
+		Slot = "Optic",
+		DisplayName = "Viseur Holographique",
+		Description = "Cadre tactique large avec réticule lumineux de précision.",
+		HideIronSights = true,
+		SightOffsetAdjust = Vector3.new(0, 0.062, 0),
+		AdsFOV = 52,
+		StatModifiers = { SpreadMult = 0.82 },
+	},
+	ACOG_4X = {
+		Id = "ACOG_4X",
+		Slot = "Optic",
+		DisplayName = "Lunette Tactique 4x",
+		Description = "Grossissement optique moyen-longue portée.",
+		HideIronSights = true,
+		SightOffsetAdjust = Vector3.new(0, 0.068, 0),
+		HasScope = true,
+		ScopeZoomFOV = 34,
+		AdsFOV = 34,
+		StatModifiers = { AdsSpeedMult = 0.88, SpreadMult = 0.72 },
+	},
+	SUPPRESSOR = {
+		Id = "SUPPRESSOR",
+		Slot = "Muzzle",
+		DisplayName = "Silencieux Tactique",
+		Description = "Réduit le recul vertical et stabilise la dispersion.",
+		StatModifiers = { RecoilMult = 0.84, SpreadMult = 0.88, RangeMult = 0.94 },
+	},
+	COMPENSATOR = {
+		Id = "COMPENSATOR",
+		Slot = "Muzzle",
+		DisplayName = "Compensateur",
+		Description = "Atténue fortement le recul horizontal et vertical.",
+		StatModifiers = { RecoilMult = 0.78 },
+	},
+	VERTICAL_GRIP = {
+		Id = "VERTICAL_GRIP",
+		Slot = "Underbarrel",
+		DisplayName = "Poignée Verticale",
+		Description = "Améliore le contrôle en rafale et le tir en mouvement.",
+		StatModifiers = { RecoilMult = 0.85, SpreadMult = 0.86 },
+	},
+	EXTENDED_MAG = {
+		Id = "EXTENDED_MAG",
+		Slot = "Magazine",
+		DisplayName = "Chargeur Grande Capacité",
+		Description = "Augmente la capacité du chargeur.",
+		StatModifiers = { MagazineBonus = 10, AdsSpeedMult = 0.94 },
+	},
+}
+
+local AttachmentCatalog: { string } = {
+	"RED_DOT",
+	"HOLO_SIGHT",
+	"ACOG_4X",
+	"SUPPRESSOR",
+	"COMPENSATOR",
+	"VERTICAL_GRIP",
+	"EXTENDED_MAG",
 }
 
 local Grenades: { [GrenadeId]: GrenadeStats } = {
@@ -750,22 +898,20 @@ local Grenades: { [GrenadeId]: GrenadeStats } = {
 
 local PrimaryCatalog: { WeaponId } = {
 	"M4A1",
-	"AK47",
-	"SCARL",
-	"MP5",
-	"VECTOR",
-	"INTERVENTION",
-	"KAR98K",
-	"SPAS12",
+	"HK33",
+	"HONEY_BADGER",
+	"SKS",
+	"MAC10",
+	"STERLING",
+	"BARRETT50",
+	"SHOTGUN",
 }
 
 local SecondaryCatalog: { WeaponId } = {
-	"GLOCK19",
-	"DEAGLE",
+	"G34",
 }
 
 local MeleeCatalog: { WeaponId } = {
-	"KNIFE",
 	"KARAMBIT",
 }
 
@@ -786,8 +932,8 @@ local CategoryTabs = {
 
 local DefaultLoadout: LoadoutPayload = {
 	PrimaryId = "M4A1",
-	SecondaryId = "GLOCK19",
-	MeleeId = "KNIFE",
+	SecondaryId = "G34",
+	MeleeId = "KARAMBIT",
 	GrenadeId = "FRAG",
 	PrimarySkinId = "DEFAULT",
 	SecondarySkinId = "DEFAULT",
@@ -863,13 +1009,15 @@ local WeaponConfig = {
 	Grenades = Grenades,
 	Skins = Skins,
 	SkinCatalog = SkinCatalog,
+	Attachments = Attachments,
+	AttachmentCatalog = AttachmentCatalog,
 	PrimaryCatalog = PrimaryCatalog,
 	SecondaryCatalog = SecondaryCatalog,
 	MeleeCatalog = MeleeCatalog,
 	GrenadeCatalog = GrenadeCatalog,
 	CategoryTabs = CategoryTabs,
 	DefaultLoadout = DefaultLoadout,
-	LoadoutOrder = { "M4A1", "GLOCK19", "KNIFE" } :: { WeaponId },
+	LoadoutOrder = { "M4A1", "G34", "KARAMBIT" } :: { WeaponId },
 	Movement = {
 		SlideInitialSpeed = 36,
 		SlideMinSpeedToTrigger = 17,
@@ -892,6 +1040,76 @@ end
 function WeaponConfig.GetById(weaponId: string): WeaponStats?
 	local found = (Weapons :: { [string]: WeaponStats })[weaponId]
 	return found
+end
+
+function WeaponConfig.GetAttachmentById(attachmentId: string?): AttachmentDefinition?
+	if typeof(attachmentId) ~= "string" then
+		return nil
+	end
+	return Attachments[attachmentId]
+end
+
+function WeaponConfig.ResolveEffectiveStats(baseStats: WeaponStats, equipped: WeaponAttachments?): WeaponStats
+	if equipped == nil then
+		return baseStats
+	end
+
+	local resolved = table.clone(baseStats)
+	local recoil = table.clone(baseStats.Recoil)
+	local spread = table.clone(baseStats.Spread)
+	resolved.Recoil = recoil
+	resolved.Spread = spread
+
+	local slotOrder: { AttachmentSlot } = { "Optic", "Muzzle", "Underbarrel", "Magazine" }
+	for _, slot in slotOrder do
+		local attId = (equipped :: { [string]: string? })[slot]
+		local def = WeaponConfig.GetAttachmentById(attId)
+		if def ~= nil then
+			local mods = def.StatModifiers
+			if mods ~= nil then
+				if mods.DamageMult ~= nil then
+					resolved.Damage = math.round(resolved.Damage * mods.DamageMult)
+				end
+				if mods.RangeMult ~= nil then
+					resolved.Range = resolved.Range * mods.RangeMult
+				end
+				if mods.RecoilMult ~= nil then
+					recoil.VerticalMin *= mods.RecoilMult
+					recoil.VerticalMax *= mods.RecoilMult
+					recoil.HorizontalMax *= mods.RecoilMult
+				end
+				if mods.SpreadMult ~= nil then
+					spread.BaseDeg *= mods.SpreadMult
+					spread.AdsDeg *= mods.SpreadMult
+					spread.MovePenaltyDeg *= mods.SpreadMult
+				end
+				if mods.AdsSpeedMult ~= nil then
+					resolved.AdsSpeed *= mods.AdsSpeedMult
+				end
+				if mods.MagazineBonus ~= nil and resolved.MagazineSize > 0 then
+					resolved.MagazineSize += mods.MagazineBonus
+				end
+			end
+
+			if slot == "Optic" then
+				local mount = baseStats.AttachmentMounts.Optic
+				if mount ~= nil and def.SightOffsetAdjust ~= nil then
+					resolved.SightAlignOffset = mount.Offset.Position + def.SightOffsetAdjust
+				end
+				if def.AdsFOV ~= nil then
+					resolved.AdsFOV = def.AdsFOV
+				end
+				if def.HasScope ~= nil then
+					resolved.HasScope = def.HasScope
+				end
+				if def.ScopeZoomFOV ~= nil then
+					resolved.ScopeZoomFOV = def.ScopeZoomFOV
+				end
+			end
+		end
+	end
+
+	return resolved
 end
 
 function WeaponConfig.GetGrenadeById(grenadeId: string): GrenadeStats?

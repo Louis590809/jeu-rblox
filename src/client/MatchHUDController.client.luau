@@ -418,7 +418,7 @@ arsenalBtnTitle.ZIndex = arsenalBtnStyle.Face.ZIndex + 1
 
 local classSummaryText = FlockoTheme.MakeLabel(
 	arsenalBtnStyle.Face,
-	"M4A1  •  GLOCK 19  •  KNIFE",
+	"M4A1  •  G34  •  KARAMBIT",
 	Fonts.Bold,
 	11,
 	Color3.fromRGB(255, 245, 224)

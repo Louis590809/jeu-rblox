@@ -385,13 +385,13 @@ end
 
 local BotWeaponPool: { WeaponId } = {
 	"M4A1",
-	"MP5",
-	"AK47",
-	"VECTOR",
-	"SCARL",
-	"SPAS12",
-	"INTERVENTION",
-	"KAR98K",
+	"HK33",
+	"HONEY_BADGER",
+	"SKS",
+	"MAC10",
+	"STERLING",
+	"SHOTGUN",
+	"BARRETT50",
 }
 
 local function pickBotWeapon(index: number): WeaponId

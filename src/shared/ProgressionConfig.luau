@@ -62,20 +62,18 @@ local RankBands: { { MinLevel: number, Title: string } } = {
 -- Niveau requis pour débloquer chaque arme et grenade dans l'Arsenal
 local UnlockLevels: { [string]: number } = {
 	M4A1 = 1,
-	MP5 = 1,
-	INTERVENTION = 1,
-	GLOCK19 = 1,
-	KNIFE = 1,
+	MAC10 = 1,
+	BARRETT50 = 1,
+	G34 = 1,
+	KARAMBIT = 1,
 	FRAG = 1,
-	SPAS12 = 2,
+	SHOTGUN = 2,
 	SEMTEX = 4,
-	KARAMBIT = 5,
-	AK47 = 6,
-	DEAGLE = 8,
+	STERLING = 6,
+	HK33 = 9,
 	FLASH = 10,
-	VECTOR = 13,
-	KAR98K = 16,
-	SCARL = 20,
+	SKS = 13,
+	HONEY_BADGER = 16,
 }
 
 local MasteryTiers: { { MinKills: number, Title: string, Color: Color3 } } = {

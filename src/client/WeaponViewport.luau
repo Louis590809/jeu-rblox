@@ -5,6 +5,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 local WeaponModelBuilder = require(ReplicatedStorage.Shared.WeaponModelBuilder)
 
+WeaponModelBuilder.PreloadAll()
+
 export type ViewportHandle = {
 	Frame: ViewportFrame,
 	Camera: Camera,
@@ -12,6 +14,7 @@ export type ViewportHandle = {
 	PivotCenter: Vector3,
 	CameraDistance: number,
 	YawAngle: number,
+	RenderToken: number,
 }
 
 local WeaponViewport = {}
@@ -40,6 +43,7 @@ function WeaponViewport.Create(parent: Instance, name: string, position: UDim2, 
 		PivotCenter = Vector3.zero,
 		CameraDistance = 3.2,
 		YawAngle = math.rad(28),
+		RenderToken = 0,
 	}
 end
 
@@ -57,7 +61,14 @@ local function updateCameraTransform(handle: ViewportHandle): ()
 	handle.Camera.CFrame = CFrame.lookAt(handle.PivotCenter + offset, handle.PivotCenter)
 end
 
-function WeaponViewport.ShowWeapon(handle: ViewportHandle, weaponId: WeaponConfig.WeaponId, skinId: string?): ()
+function WeaponViewport.ShowWeapon(
+	handle: ViewportHandle,
+	weaponId: WeaponConfig.WeaponId,
+	skinId: string?,
+	attachments: WeaponConfig.WeaponAttachments?
+): ()
+	handle.RenderToken += 1
+	local capturedToken = handle.RenderToken
 	clearCurrentModel(handle)
 
 	local stats = WeaponConfig.Weapons[weaponId]
@@ -65,7 +76,7 @@ function WeaponViewport.ShowWeapon(handle: ViewportHandle, weaponId: WeaponConfi
 		return
 	end
 
-	local built = WeaponModelBuilder.Build(stats, false, skinId)
+	local built = WeaponModelBuilder.Build(stats, false, skinId, attachments)
 	WeaponModelBuilder.ApplyTransform(built, CFrame.identity, 0, 0)
 	built.Container.Parent = handle.Frame
 
@@ -77,9 +88,23 @@ function WeaponViewport.ShowWeapon(handle: ViewportHandle, weaponId: WeaponConfi
 	handle.CameraDistance = maxExtent * 1.38
 	handle.YawAngle = math.rad(24)
 	updateCameraTransform(handle)
+
+	if not built.IsMeshReady then
+		task.spawn(function()
+			local deadline = os.clock() + 3.0
+			while os.clock() < deadline and handle.RenderToken == capturedToken and handle.Frame.Parent ~= nil do
+				if WeaponModelBuilder.IsModelReady(weaponId) then
+					WeaponViewport.ShowWeapon(handle, weaponId, skinId, attachments)
+					return
+				end
+				task.wait(0.05)
+			end
+		end)
+	end
 end
 
 function WeaponViewport.ShowGrenade(handle: ViewportHandle, grenadeId: WeaponConfig.GrenadeId): ()
+	handle.RenderToken += 1
 	clearCurrentModel(handle)
 
 	local gStats = WeaponConfig.Grenades[grenadeId]

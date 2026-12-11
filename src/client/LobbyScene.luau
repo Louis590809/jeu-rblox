@@ -8,6 +8,8 @@ local Workspace = game:GetService("Workspace")
 local WeaponConfig = require(ReplicatedStorage.Shared.WeaponConfig)
 local WeaponModelBuilder = require(ReplicatedStorage.Shared.WeaponModelBuilder)
 
+WeaponModelBuilder.PreloadAll()
+
 local LobbyScene = {}
 
 -- Diorama 3D isolé en hauteur (client-only, zéro interférence avec l'arène de combat)
@@ -24,6 +26,7 @@ local isActive = false
 local animClock = 0
 local currentWeaponId: WeaponConfig.WeaponId? = nil
 local currentSkinId: string? = nil
+local weaponRenderToken = 0
 
 local function makePart(
 	parent: Instance,
@@ -281,9 +284,11 @@ end
 
 function LobbyScene.SetEquippedWeapon(weaponId: WeaponConfig.WeaponId, skinId: string?): ()
 	local resolvedSkin = skinId or "DEFAULT"
-	if currentWeaponId == weaponId and currentSkinId == resolvedSkin and weaponRig ~= nil then
+	if currentWeaponId == weaponId and currentSkinId == resolvedSkin and weaponRig ~= nil and weaponRig.IsMeshReady then
 		return
 	end
+	weaponRenderToken += 1
+	local capturedToken = weaponRenderToken
 	currentWeaponId = weaponId
 	currentSkinId = resolvedSkin
 
@@ -304,6 +309,19 @@ function LobbyScene.SetEquippedWeapon(weaponId: WeaponConfig.WeaponId, skinId: s
 	WeaponModelBuilder.ApplyTransform(built, weaponAnchorCF, 0, 0)
 	built.Container.Parent = stageFolder
 	weaponRig = built
+
+	if not built.IsMeshReady then
+		task.spawn(function()
+			local deadline = os.clock() + 3.0
+			while os.clock() < deadline and weaponRenderToken == capturedToken and isActive do
+				if WeaponModelBuilder.IsModelReady(weaponId) then
+					LobbyScene.SetEquippedWeapon(weaponId, resolvedSkin)
+					return
+				end
+				task.wait(0.05)
+			end
+		end)
+	end
 end
 
 function LobbyScene.SetActive(active: boolean, weaponId: WeaponConfig.WeaponId?, skinId: string?): ()

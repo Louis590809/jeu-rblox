@@ -13,6 +13,8 @@ local WeaponModelBuilder = require(ReplicatedStorage.Shared.WeaponModelBuilder)
 local AudioManager = require(script.Parent.AudioManager)
 local FPSState = require(script.Parent.FPSState)
 
+WeaponModelBuilder.PreloadAll()
+
 type WeaponId = WeaponConfig.WeaponId
 type WeaponStats = WeaponConfig.WeaponStats
 type AmmoSyncPayload = WeaponConfig.AmmoSyncPayload
@@ -86,6 +88,7 @@ local defaultJumpHeight: number? = nil
 local viewmodel: BuiltWeaponModel? = nil
 local viewmodelWeaponId: WeaponId? = nil
 local viewmodelSkinId: string? = nil
+local viewmodelAttachSig: string = ""
 local recoilKickZ = 0
 local boltKickZ = 0
 local meleeSlashAlpha = 0
@@ -95,7 +98,8 @@ local characterConnections: { RBXScriptConnection } = {}
 
 local function getCurrentWeapon(): WeaponStats
 	local snap = FPSState.Get()
-	return WeaponConfig.Weapons[snap.WeaponId]
+	local baseStats = WeaponConfig.Weapons[snap.WeaponId]
+	return WeaponConfig.ResolveEffectiveStats(baseStats, snap.EquippedAttachments[baseStats.Id])
 end
 
 local function isAnyMenuOpen(snap: FPSState.Snapshot): boolean
@@ -120,12 +124,25 @@ local function getAliveCharacterAndHumanoid(): (Model?, Humanoid?, BasePart?)
 	return character, humanoid, rootPart
 end
 
+local function getAttachmentSignature(att: WeaponConfig.WeaponAttachments?): string
+	if att == nil then
+		return ""
+	end
+	return table.concat({
+		att.Optic or "",
+		att.Muzzle or "",
+		att.Underbarrel or "",
+		att.Magazine or "",
+	}, "|")
+end
+
 local function destroyViewmodel(): ()
 	if viewmodel ~= nil then
 		viewmodel.Container:Destroy()
 		viewmodel = nil
 		viewmodelWeaponId = nil
 		viewmodelSkinId = nil
+		viewmodelAttachSig = ""
 	end
 end
 
@@ -133,16 +150,26 @@ local function ensureViewmodel(): BuiltWeaponModel
 	local stats = getCurrentWeapon()
 	local snap = FPSState.Get()
 	local activeSkin = snap.EquippedSkins[stats.Id] or "DEFAULT"
-	if viewmodel ~= nil and viewmodelWeaponId == stats.Id and viewmodelSkinId == activeSkin then
+	local attachments = snap.EquippedAttachments[stats.Id]
+	local attachSig = getAttachmentSignature(attachments)
+	local meshReadyNow = WeaponModelBuilder.IsModelReady(stats.Id)
+	if
+		viewmodel ~= nil
+		and viewmodelWeaponId == stats.Id
+		and viewmodelSkinId == activeSkin
+		and viewmodelAttachSig == attachSig
+		and (viewmodel.IsMeshReady or not meshReadyNow)
+	then
 		return viewmodel
 	end
 
 	destroyViewmodel()
-	local built = WeaponModelBuilder.Build(stats, true, activeSkin)
+	local built = WeaponModelBuilder.Build(stats, true, activeSkin, attachments)
 	built.Container.Parent = clientFxFolder
 	viewmodel = built
 	viewmodelWeaponId = stats.Id
 	viewmodelSkinId = activeSkin
+	viewmodelAttachSig = attachSig
 	return built
 end
 

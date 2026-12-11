@@ -224,59 +224,53 @@ local Sounds: { [string]: SoundPreset } = {
 		PlaybackSpeed = 1.18,
 		RollOffMaxDistance = 170,
 	},
-	Fire_AK47 = {
+	Fire_HK33 = {
 		SoundId = "rbxasset://sounds/snap.wav",
-		Volume = 0.62,
-		PlaybackSpeed = 0.88,
-		RollOffMaxDistance = 185,
-	},
-	Fire_SCARL = {
-		SoundId = "rbxasset://sounds/snap.wav",
-		Volume = 0.55,
-		PlaybackSpeed = 1.05,
+		Volume = 0.56,
+		PlaybackSpeed = 1.02,
 		RollOffMaxDistance = 175,
 	},
-	Fire_MP5 = {
-		SoundId = "rbxasset://sounds/snap.wav",
-		Volume = 0.45,
-		PlaybackSpeed = 1.55,
-		RollOffMaxDistance = 140,
-	},
-	Fire_VECTOR = {
+	Fire_HONEY_BADGER = {
 		SoundId = "rbxasset://sounds/snap.wav",
 		Volume = 0.42,
-		PlaybackSpeed = 1.78,
+		PlaybackSpeed = 1.38,
+		RollOffMaxDistance = 135,
+	},
+	Fire_SKS = {
+		SoundId = "rbxasset://sounds/snap.wav",
+		Volume = 0.64,
+		PlaybackSpeed = 0.84,
+		RollOffMaxDistance = 195,
+	},
+	Fire_MAC10 = {
+		SoundId = "rbxasset://sounds/snap.wav",
+		Volume = 0.42,
+		PlaybackSpeed = 1.76,
 		RollOffMaxDistance = 130,
 	},
-	Fire_INTERVENTION = {
-		SoundId = "rbxasset://sounds/Launching rocket.wav",
-		Volume = 0.72,
-		PlaybackSpeed = 1.65,
-		RollOffMaxDistance = 240,
+	Fire_STERLING = {
+		SoundId = "rbxasset://sounds/snap.wav",
+		Volume = 0.46,
+		PlaybackSpeed = 1.48,
+		RollOffMaxDistance = 145,
 	},
-	Fire_KAR98K = {
+	Fire_BARRETT50 = {
 		SoundId = "rbxasset://sounds/Launching rocket.wav",
-		Volume = 0.65,
-		PlaybackSpeed = 1.85,
-		RollOffMaxDistance = 220,
+		Volume = 0.78,
+		PlaybackSpeed = 1.55,
+		RollOffMaxDistance = 260,
 	},
-	Fire_SPAS12 = {
+	Fire_SHOTGUN = {
 		SoundId = "rbxasset://sounds/Launching rocket.wav",
 		Volume = 0.68,
 		PlaybackSpeed = 1.4,
 		RollOffMaxDistance = 160,
 	},
-	Fire_GLOCK19 = {
+	Fire_G34 = {
 		SoundId = "rbxasset://sounds/snap.wav",
-		Volume = 0.42,
+		Volume = 0.44,
 		PlaybackSpeed = 1.48,
 		RollOffMaxDistance = 135,
-	},
-	Fire_DEAGLE = {
-		SoundId = "rbxasset://sounds/Launching rocket.wav",
-		Volume = 0.62,
-		PlaybackSpeed = 1.95,
-		RollOffMaxDistance = 175,
 	},
 	GrenadeThrow = {
 		SoundId = "rbxasset://sounds/button.wav",
@@ -462,13 +456,13 @@ local GameConfig = {
 	},
 
 	WallBuys = {
-		{ WeaponId = "DEAGLE", Cost = 750, AmmoCost = 375 },
-		{ WeaponId = "MP5", Cost = 1000, AmmoCost = 500 },
-		{ WeaponId = "SPAS12", Cost = 1200, AmmoCost = 600 },
-		{ WeaponId = "AK47", Cost = 1500, AmmoCost = 750 },
-		{ WeaponId = "VECTOR", Cost = 1600, AmmoCost = 800 },
-		{ WeaponId = "SCARL", Cost = 1800, AmmoCost = 900 },
-		{ WeaponId = "INTERVENTION", Cost = 2200, AmmoCost = 1000 },
+		{ WeaponId = "MAC10", Cost = 750, AmmoCost = 375 },
+		{ WeaponId = "STERLING", Cost = 1000, AmmoCost = 500 },
+		{ WeaponId = "SHOTGUN", Cost = 1200, AmmoCost = 600 },
+		{ WeaponId = "HK33", Cost = 1500, AmmoCost = 750 },
+		{ WeaponId = "SKS", Cost = 1650, AmmoCost = 825 },
+		{ WeaponId = "HONEY_BADGER", Cost = 1850, AmmoCost = 925 },
+		{ WeaponId = "BARRETT50", Cost = 2400, AmmoCost = 1100 },
 	},
 
 	HealthRegen = {
