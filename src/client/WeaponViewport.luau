@@ -89,15 +89,19 @@ function WeaponViewport.ShowWeapon(
 	handle.YawAngle = math.rad(24)
 	updateCameraTransform(handle)
 
-	if not built.IsMeshReady then
+	if not built.IsMeshReady and not WeaponModelBuilder.IsModelFailed(weaponId) then
+		WeaponModelBuilder.PreloadWeapon(weaponId, true)
 		task.spawn(function()
-			local deadline = os.clock() + 3.0
+			local deadline = os.clock() + 30.0
 			while os.clock() < deadline and handle.RenderToken == capturedToken and handle.Frame.Parent ~= nil do
 				if WeaponModelBuilder.IsModelReady(weaponId) then
 					WeaponViewport.ShowWeapon(handle, weaponId, skinId, attachments)
 					return
 				end
-				task.wait(0.05)
+				if WeaponModelBuilder.IsModelFailed(weaponId) then
+					return
+				end
+				task.wait(0.06)
 			end
 		end)
 	end

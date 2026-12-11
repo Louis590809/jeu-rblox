@@ -33,13 +33,17 @@ local function upgradeWorldWeapon(anchor: BasePart): ()
 	upgradedAnchors[anchor] = true
 
 	task.spawn(function()
-		local deadline = os.clock() + 5.0
+		WeaponModelBuilder.PreloadWeapon(stats.Id, true)
+		local deadline = os.clock() + 30.0
 		while os.clock() < deadline do
 			if anchor.Parent == nil or container.Parent == nil then
 				return
 			end
 			if WeaponModelBuilder.IsModelReady(stats.Id) then
 				break
+			end
+			if WeaponModelBuilder.IsModelFailed(stats.Id) then
+				return
 			end
 			task.wait(0.08)
 		end

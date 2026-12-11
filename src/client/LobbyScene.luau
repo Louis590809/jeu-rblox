@@ -289,15 +289,19 @@ function LobbyScene.SetEquippedWeapon(weaponId: WeaponConfig.WeaponId, skinId: s
 	built.Container.Parent = stageFolder
 	weaponRig = built
 
-	if not built.IsMeshReady then
+	if not built.IsMeshReady and not WeaponModelBuilder.IsModelFailed(weaponId) then
+		WeaponModelBuilder.PreloadWeapon(weaponId, true)
 		task.spawn(function()
-			local deadline = os.clock() + 3.0
+			local deadline = os.clock() + 30.0
 			while os.clock() < deadline and weaponRenderToken == capturedToken and isActive do
 				if WeaponModelBuilder.IsModelReady(weaponId) then
 					LobbyScene.SetEquippedWeapon(weaponId, resolvedSkin)
 					return
 				end
-				task.wait(0.05)
+				if WeaponModelBuilder.IsModelFailed(weaponId) then
+					return
+				end
+				task.wait(0.06)
 			end
 		end)
 	end

@@ -48,9 +48,13 @@ local IS_CLIENT = RunService:IsClient()
 
 -- Cache client des templates MeshPart générés depuis WeaponMeshData
 local meshCacheById: { [string]: { CachedMeshGroup } } = {}
-local loadingIds: { [string]: boolean } = {}
 local failedIds: { [string]: boolean } = {}
+local queuedSet: { [string]: boolean } = {}
+local buildQueue: { string } = {}
+local workerRunning = false
 local preloadStarted = false
+local warnedFailure = false
+local lastMeshError: string? = nil
 
 -- Décodeur Base64 pur Luau vers buffer
 local B64_LOOKUP: { [number]: number } = {}
@@ -101,6 +105,65 @@ local function decodeBase64ToBuffer(str: string): buffer
 	return buf
 end
 
+local function reportMeshFailureOnce(errMsg: string): ()
+	lastMeshError = errMsg
+	if not warnedFailure then
+		warnedFailure = true
+		warn(
+			"[WeaponModelBuilder] Impossible de générer les MeshParts .glb ("
+				.. errMsg
+				.. "). Vérifie dans Roblox Studio : Home > Game Settings > Security > Allow Mesh / Image APIs."
+		)
+	end
+end
+
+local function bakeEditableMeshToPart(editableMesh: EditableMesh): MeshPart?
+	local content = Content.fromObject(editableMesh)
+	local okPart, partOrErr = pcall(function()
+		return AssetService:CreateMeshPartAsync(content, {
+			CollisionFidelity = Enum.CollisionFidelity.Box,
+			RenderFidelity = Enum.RenderFidelity.Precise,
+		})
+	end)
+	if okPart and partOrErr ~= nil then
+		return partOrErr :: MeshPart
+	end
+
+	-- Repli 1 : options minimales
+	local okSimple, simpleOrErr = pcall(function()
+		return AssetService:CreateMeshPartAsync(content, {
+			CollisionFidelity = Enum.CollisionFidelity.Box,
+		})
+	end)
+	if okSimple and simpleOrErr ~= nil then
+		return simpleOrErr :: MeshPart
+	end
+
+	-- Repli 2 : conversion FixedSize puis CreateMeshPartAsync
+	local okFixed, fixedOrErr = pcall(function()
+		return AssetService:CreateEditableMeshAsync(content, { FixedSize = true })
+	end)
+	if okFixed and fixedOrErr ~= nil then
+		local fixedMesh = fixedOrErr :: EditableMesh
+		local okFixedPart, fixedPartOrErr = pcall(function()
+			return AssetService:CreateMeshPartAsync(Content.fromObject(fixedMesh), {
+				CollisionFidelity = Enum.CollisionFidelity.Box,
+			})
+		end)
+		pcall(function()
+			fixedMesh:Destroy()
+		end)
+		if okFixedPart and fixedPartOrErr ~= nil then
+			return fixedPartOrErr :: MeshPart
+		end
+		reportMeshFailureOnce(tostring(fixedPartOrErr))
+		return nil
+	end
+
+	reportMeshFailureOnce(tostring(partOrErr or fixedOrErr))
+	return nil
+end
+
 local function createMeshPartFromGroup(group: MeshGroupEntry): CachedMeshGroup?
 	local rawBuf = decodeBase64ToBuffer(group.Data)
 	local vertCount = buffer.readu16(rawBuf, 0)
@@ -120,75 +183,128 @@ local function createMeshPartFromGroup(group: MeshGroupEntry): CachedMeshGroup?
 		return AssetService:CreateEditableMesh()
 	end)
 	if not okMesh or editableOrErr == nil then
+		reportMeshFailureOnce(tostring(editableOrErr))
 		return nil
 	end
 	local editableMesh = editableOrErr :: EditableMesh
 
-	local vertexIds: { number } = table.create(vertCount)
-	local vertexPositions: { Vector3 } = table.create(vertCount)
-	local offset = 4
+	local okBuild, buildErr = pcall(function()
+		local vertexIds: { number } = table.create(vertCount)
+		local vertexPositions: { Vector3 } = table.create(vertCount)
+		local offset = 4
 
-	for i = 1, vertCount do
-		local qx = buffer.readu16(rawBuf, offset)
-		local qy = buffer.readu16(rawBuf, offset + 2)
-		local qz = buffer.readu16(rawBuf, offset + 4)
-		offset += 6
+		for i = 1, vertCount do
+			local qx = buffer.readu16(rawBuf, offset)
+			local qy = buffer.readu16(rawBuf, offset + 2)
+			local qz = buffer.readu16(rawBuf, offset + 4)
+			offset += 6
 
-		local px = bMin.X + (qx / 65535) * spanX - centerOffset.X
-		local py = bMin.Y + (qy / 65535) * spanY - centerOffset.Y
-		local pz = bMin.Z + (qz / 65535) * spanZ - centerOffset.Z
-		local pos = Vector3.new(px, py, pz)
+			local px = bMin.X + (qx / 65535) * spanX - centerOffset.X
+			local py = bMin.Y + (qy / 65535) * spanY - centerOffset.Y
+			local pz = bMin.Z + (qz / 65535) * spanZ - centerOffset.Z
+			local pos = Vector3.new(px, py, pz)
 
-		vertexPositions[i] = pos
-		vertexIds[i] = editableMesh:AddVertex(pos)
-	end
+			vertexPositions[i] = pos
+			vertexIds[i] = editableMesh:AddVertex(pos)
+		end
 
-	for _ = 1, triCount do
-		local i0 = buffer.readu16(rawBuf, offset) + 1
-		local i1 = buffer.readu16(rawBuf, offset + 2) + 1
-		local i2 = buffer.readu16(rawBuf, offset + 4) + 1
-		offset += 6
+		-- Suivi des arêtes pour isoler automatiquement les triangles non-manifold
+		-- (EditableMesh:AddTriangle rejette sinon toute arête >2 faces ou de même sens)
+		local dirEdgeSeen: { [number]: boolean } = {}
+		local undirEdgeCount: { [number]: number } = {}
 
-		local v0 = vertexIds[i0]
-		local v1 = vertexIds[i1]
-		local v2 = vertexIds[i2]
-		if v0 ~= nil and v1 ~= nil and v2 ~= nil and v0 ~= v1 and v1 ~= v2 and v0 ~= v2 then
-			local p0 = vertexPositions[i0]
-			local p1 = vertexPositions[i1]
-			local p2 = vertexPositions[i2]
-			local cross = (p1 - p0):Cross(p2 - p0)
-			local normal = if cross.Magnitude > 1e-8 then cross.Unit else Vector3.yAxis
-			local triId = editableMesh:AddTriangle(v0, v1, v2)
-			if triId ~= nil then
-				local nId = editableMesh:AddNormal(normal)
-				editableMesh:SetFaceNormals(triId, { nId, nId, nId })
+		local function edgeConflict(a: number, b: number): boolean
+			if dirEdgeSeen[a * 65536 + b] then
+				return true
+			end
+			local lo = if a < b then a else b
+			local hi = if a < b then b else a
+			return (undirEdgeCount[lo * 65536 + hi] or 0) >= 2
+		end
+
+		local function recordEdge(a: number, b: number): ()
+			dirEdgeSeen[a * 65536 + b] = true
+			local lo = if a < b then a else b
+			local hi = if a < b then b else a
+			local key = lo * 65536 + hi
+			undirEdgeCount[key] = (undirEdgeCount[key] or 0) + 1
+		end
+
+		for _ = 1, triCount do
+			local i0 = buffer.readu16(rawBuf, offset) + 1
+			local i1 = buffer.readu16(rawBuf, offset + 2) + 1
+			local i2 = buffer.readu16(rawBuf, offset + 4) + 1
+			offset += 6
+
+			local v0 = vertexIds[i0]
+			local v1 = vertexIds[i1]
+			local v2 = vertexIds[i2]
+			if v0 ~= nil and v1 ~= nil and v2 ~= nil and v0 ~= v1 and v1 ~= v2 and v0 ~= v2 then
+				local p0 = vertexPositions[i0]
+				local p1 = vertexPositions[i1]
+				local p2 = vertexPositions[i2]
+				local cross = (p1 - p0):Cross(p2 - p0)
+				if cross.Magnitude > 1e-8 then
+					local normal = cross.Unit
+					local isolated = edgeConflict(i0, i1) or edgeConflict(i1, i2) or edgeConflict(i2, i0)
+					local triId: number? = nil
+
+					if not isolated then
+						local okTri, resTri = pcall(function()
+							return editableMesh:AddTriangle(v0, v1, v2)
+						end)
+						if okTri and resTri ~= nil then
+							triId = resTri
+							recordEdge(i0, i1)
+							recordEdge(i1, i2)
+							recordEdge(i2, i0)
+						else
+							isolated = true
+						end
+					end
+
+					if isolated then
+						local nv0 = editableMesh:AddVertex(p0)
+						local nv1 = editableMesh:AddVertex(p1)
+						local nv2 = editableMesh:AddVertex(p2)
+						local okIso, resIso = pcall(function()
+							return editableMesh:AddTriangle(nv0, nv1, nv2)
+						end)
+						if okIso and resIso ~= nil then
+							triId = resIso
+						end
+					end
+
+					if triId ~= nil then
+						pcall(function()
+							local nId = editableMesh:AddNormal(normal)
+							editableMesh:SetFaceNormals(triId :: number, { nId, nId, nId })
+						end)
+					end
+				end
 			end
 		end
+	end)
+
+	local bakedPart: MeshPart? = nil
+	if okBuild then
+		pcall(function()
+			editableMesh:RemoveUnused()
+		end)
+		bakedPart = bakeEditableMeshToPart(editableMesh)
+	else
+		reportMeshFailureOnce("Build failed: " .. tostring(buildErr))
 	end
 
-	local okFixed, fixedOrErr = pcall(function()
-		return AssetService:CreateEditableMeshAsync(Content.fromObject(editableMesh), { FixedSize = true })
+	pcall(function()
+		editableMesh:Destroy()
 	end)
-	editableMesh:Destroy()
 
-	if not okFixed or fixedOrErr == nil then
-		return nil
-	end
-	local fixedMesh = fixedOrErr :: EditableMesh
-
-	local okPart, partOrErr = pcall(function()
-		return AssetService:CreateMeshPartAsync(Content.fromObject(fixedMesh), {
-			CollisionFidelity = Enum.CollisionFidelity.Box,
-			RenderFidelity = Enum.RenderFidelity.Precise,
-		})
-	end)
-	fixedMesh:Destroy()
-
-	if not okPart or partOrErr == nil then
+	if bakedPart == nil then
 		return nil
 	end
 
-	local template = partOrErr :: MeshPart
+	local template = bakedPart
 	template.Name = group.Name
 	template.Anchored = true
 	template.CanCollide = false
@@ -196,6 +312,7 @@ local function createMeshPartFromGroup(group: MeshGroupEntry): CachedMeshGroup?
 	template.CanTouch = false
 	template.CastShadow = false
 	template.Massless = true
+	template.DoubleSided = true
 
 	return {
 		Meta = group,
@@ -204,41 +321,81 @@ local function createMeshPartFromGroup(group: MeshGroupEntry): CachedMeshGroup?
 	}
 end
 
-local function ensureMeshBakedAsync(meshId: string): ()
+local function processBuildQueue(): ()
+	if workerRunning or not IS_CLIENT then
+		return
+	end
+	workerRunning = true
+
+	task.spawn(function()
+		while #buildQueue > 0 do
+			local meshId = table.remove(buildQueue, 1) :: string
+			queuedSet[meshId] = nil
+
+			if meshCacheById[meshId] == nil and not failedIds[meshId] then
+				local rawDef = WeaponMeshData[meshId]
+				if rawDef == nil or rawDef.Groups == nil then
+					failedIds[meshId] = true
+				else
+					local builtGroups: { CachedMeshGroup } = {}
+					for _, group in rawDef.Groups :: { MeshGroupEntry } do
+						local okGrp, baked = pcall(createMeshPartFromGroup, group)
+						if okGrp and baked ~= nil then
+							table.insert(builtGroups, baked :: CachedMeshGroup)
+						end
+						task.wait()
+					end
+
+					if #builtGroups > 0 then
+						meshCacheById[meshId] = builtGroups
+					else
+						failedIds[meshId] = true
+					end
+				end
+			end
+		end
+		workerRunning = false
+	end)
+end
+
+local function ensureMeshBakedAsync(meshId: string, highPriority: boolean?): ()
 	if not IS_CLIENT then
 		return
 	end
-	if meshCacheById[meshId] ~= nil or loadingIds[meshId] or failedIds[meshId] then
+	if meshCacheById[meshId] ~= nil or failedIds[meshId] then
 		return
 	end
-
-	local rawDef = WeaponMeshData[meshId]
-	if rawDef == nil or rawDef.Groups == nil then
+	if WeaponMeshData[meshId] == nil then
 		failedIds[meshId] = true
 		return
 	end
 
-	loadingIds[meshId] = true
-	task.spawn(function()
-		local builtGroups: { CachedMeshGroup } = {}
-		for _, group in rawDef.Groups :: { MeshGroupEntry } do
-			local baked = createMeshPartFromGroup(group)
-			if baked ~= nil then
-				table.insert(builtGroups, baked)
+	if queuedSet[meshId] then
+		if highPriority then
+			for idx, queuedId in buildQueue do
+				if queuedId == meshId then
+					if idx > 1 then
+						table.remove(buildQueue, idx)
+						table.insert(buildQueue, 1, meshId)
+					end
+					break
+				end
 			end
 		end
+		return
+	end
 
-		loadingIds[meshId] = nil
-		if #builtGroups > 0 then
-			meshCacheById[meshId] = builtGroups
-		else
-			failedIds[meshId] = true
-		end
-	end)
+	queuedSet[meshId] = true
+	if highPriority then
+		table.insert(buildQueue, 1, meshId)
+	else
+		table.insert(buildQueue, meshId)
+	end
+	processBuildQueue()
 end
 
-function WeaponModelBuilder.PreloadWeapon(meshId: string): ()
-	ensureMeshBakedAsync(meshId)
+function WeaponModelBuilder.PreloadWeapon(meshId: string, highPriority: boolean?): ()
+	ensureMeshBakedAsync(meshId, highPriority)
 end
 
 function WeaponModelBuilder.PreloadAll(): ()
@@ -247,23 +404,18 @@ function WeaponModelBuilder.PreloadAll(): ()
 	end
 	preloadStarted = true
 
-	task.spawn(function()
-		-- Prioriser l'équipement par défaut + équipements
-		local priorityOrder = {
-			WeaponConfig.DefaultLoadout.PrimaryId,
-			WeaponConfig.DefaultLoadout.SecondaryId,
-			WeaponConfig.DefaultLoadout.MeleeId,
-			"SUPPRESSOR_MAC10",
-		}
-		for _, id in priorityOrder do
-			ensureMeshBakedAsync(id)
-			task.wait()
-		end
-		for id, _ in WeaponMeshData do
-			ensureMeshBakedAsync(id)
-			task.wait()
-		end
-	end)
+	local priorityOrder = {
+		WeaponConfig.DefaultLoadout.PrimaryId,
+		WeaponConfig.DefaultLoadout.SecondaryId,
+		WeaponConfig.DefaultLoadout.MeleeId,
+		"SUPPRESSOR_MAC10",
+	}
+	for _, id in priorityOrder do
+		ensureMeshBakedAsync(id, false)
+	end
+	for id, _ in WeaponMeshData do
+		ensureMeshBakedAsync(id, false)
+	end
 end
 
 function WeaponModelBuilder.IsModelReady(weaponId: string): boolean
@@ -275,6 +427,17 @@ function WeaponModelBuilder.IsModelReady(weaponId: string): boolean
 		return true
 	end
 	return meshCacheById[weaponId] ~= nil
+end
+
+function WeaponModelBuilder.IsModelFailed(weaponId: string): boolean
+	if not IS_CLIENT then
+		return false
+	end
+	return failedIds[weaponId] == true
+end
+
+function WeaponModelBuilder.GetLastError(): string?
+	return lastMeshError
 end
 
 local function createSubPart(
@@ -651,7 +814,10 @@ function WeaponModelBuilder.Build(
 			cloned:Destroy()
 		else
 			-- 2) Sinon utiliser les MeshParts générés à partir des .glb via WeaponMeshData
-			ensureMeshBakedAsync(stats.Id)
+			ensureMeshBakedAsync(stats.Id, true)
+			if attachments ~= nil and attachments.Muzzle == "SUPPRESSOR" then
+				ensureMeshBakedAsync("SUPPRESSOR_MAC10", true)
+			end
 			local cachedGroups = meshCacheById[stats.Id]
 			if cachedGroups ~= nil then
 				isMeshReady = true
