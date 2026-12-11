@@ -442,7 +442,7 @@ local function requestReload(): ()
 
 	local snap = FPSState.Get()
 	local stats = getCurrentWeapon()
-	if snap.IsReloading then
+	if snap.IsReloading or stats.Category == "Melee" then
 		return
 	end
 	if snap.MagAmmo >= stats.MagazineSize or snap.ReserveAmmo <= 0 then
@@ -578,7 +578,7 @@ local function tryFireOnce(): ()
 
 	local snap = FPSState.Get()
 	local stats = getCurrentWeapon()
-	if snap.IsReloading then
+	if snap.IsReloading or stats.Category == "Melee" then
 		return
 	end
 
@@ -795,7 +795,7 @@ local function updateFrame(dt: number): ()
 		local sensMult = 1 + (stats.AdsSensitivityMultiplier - 1) * snap.AdsAlpha
 		UserInputService.MouseDeltaSensitivity = if menuOpen then 1 else sensMult
 
-		if isFireHeld and stats.FireMode == "Auto" then
+		if isFireHeld and (stats.FireMode == "Auto" or stats.FireMode == "Melee") then
 			tryFireOnce()
 		end
 
@@ -1138,11 +1138,11 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		requestReload()
 	elseif input.KeyCode == Enum.KeyCode.G then
 		startCookGrenade()
-	elseif input.KeyCode == Enum.KeyCode.One then
+	elseif input.KeyCode == Enum.KeyCode.One or input.KeyCode == Enum.KeyCode.KeypadOne then
 		switchWeaponSlot(1)
-	elseif input.KeyCode == Enum.KeyCode.Two then
+	elseif input.KeyCode == Enum.KeyCode.Two or input.KeyCode == Enum.KeyCode.KeypadTwo then
 		switchWeaponSlot(2)
-	elseif input.KeyCode == Enum.KeyCode.Three then
+	elseif input.KeyCode == Enum.KeyCode.Three or input.KeyCode == Enum.KeyCode.KeypadThree then
 		switchWeaponSlot(3)
 	end
 end)

@@ -947,41 +947,99 @@ function BotManager.ClearAllBots(): ()
 	botsFolder:ClearAllChildren()
 end
 
+local function createAndSpawnBotRuntime(spec: BotSpec, paletteIndex: number): ()
+	local runtime: BotRuntime = {
+		Spec = spec,
+		PaletteIndex = paletteIndex,
+		Model = nil,
+		Humanoid = nil,
+		RootPart = nil,
+		HeadPart = nil,
+		MuzzlePart = nil,
+		MagAmmo = WeaponConfig.Weapons[spec.WeaponId].MagazineSize,
+		IsReloading = false,
+		ReloadEndClock = 0,
+		FlashedUntilClock = 0,
+		TargetModel = nil,
+		FirstSpottedClock = 0,
+		LastSightClock = 0,
+		NextFireClock = 0,
+		BurstRemaining = 0,
+		NextBurstClock = 0,
+		Waypoints = {},
+		WaypointIndex = 1,
+		NextPathClock = 0,
+		IsComputingPath = false,
+		StrafeDir = 0,
+		NextStrafeClock = 0,
+		LastCheckPos = Vector3.zero,
+		StuckTimer = 0,
+		IsDead = false,
+		RespawnToken = 0,
+	}
+	activeBots[spec.Id] = runtime
+	spawnBotBody(runtime)
+end
+
 function BotManager.SpawnBots(specs: { BotSpec }): ()
 	BotManager.ClearAllBots()
 	for idx, spec in specs do
-		local runtime: BotRuntime = {
-			Spec = spec,
-			PaletteIndex = idx,
-			Model = nil,
-			Humanoid = nil,
-			RootPart = nil,
-			HeadPart = nil,
-			MuzzlePart = nil,
-			MagAmmo = WeaponConfig.Weapons[spec.WeaponId].MagazineSize,
-			IsReloading = false,
-			ReloadEndClock = 0,
-			FlashedUntilClock = 0,
-			TargetModel = nil,
-			FirstSpottedClock = 0,
-			LastSightClock = 0,
-			NextFireClock = 0,
-			BurstRemaining = 0,
-			NextBurstClock = 0,
-			Waypoints = {},
-			WaypointIndex = 1,
-			NextPathClock = 0,
-			IsComputingPath = false,
-			StrafeDir = 0,
-			NextStrafeClock = 0,
-			LastCheckPos = Vector3.zero,
-			StuckTimer = 0,
-			IsDead = false,
-			RespawnToken = 0,
-		}
-		activeBots[spec.Id] = runtime
-		spawnBotBody(runtime)
+		createAndSpawnBotRuntime(spec, idx)
 	end
+end
+
+function BotManager.AddBot(spec: BotSpec, paletteIndex: number): ()
+	if activeBots[spec.Id] ~= nil then
+		return
+	end
+	createAndSpawnBotRuntime(spec, paletteIndex)
+end
+
+function BotManager.RemoveOneBot(preferredTeam: TeamId?): string?
+	local candidate: BotRuntime? = nil
+	for _, bot in activeBots do
+		if preferredTeam == nil or bot.Spec.Team == preferredTeam then
+			if bot.IsDead then
+				candidate = bot
+				break
+			elseif candidate == nil then
+				candidate = bot
+			end
+		end
+	end
+
+	-- Repli sur n'importe quel bot si aucun sur l'équipe préférée
+	if candidate == nil and preferredTeam ~= nil then
+		for _, bot in activeBots do
+			if bot.IsDead then
+				candidate = bot
+				break
+			elseif candidate == nil then
+				candidate = bot
+			end
+		end
+	end
+
+	if candidate == nil then
+		return nil
+	end
+
+	local removedId = candidate.Spec.Id
+	candidate.RespawnToken += 1
+	if candidate.Model ~= nil then
+		candidate.Model:Destroy()
+		candidate.Model = nil
+	end
+	activeBots[removedId] = nil
+	return removedId
+end
+
+function BotManager.GetBotCount(): number
+	local count = 0
+	for _ in activeBots do
+		count += 1
+	end
+	return count
 end
 
 function BotManager.GetAliveModels(): { Model }

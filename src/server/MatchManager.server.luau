@@ -91,6 +91,7 @@ end)
 local TEAM_SWITCH_COOLDOWN_SEC = 5.0
 
 local matchToken = 0
+local nextBotSerial = 0
 local playerConnections: { [Player]: { RBXScriptConnection } } = {}
 local playerTeamPrefs: { [Player]: TeamPreference } = {}
 local lastTeamSwitchClock: { [Player]: number } = {}
@@ -398,6 +399,99 @@ local function pickBotWeapon(index: number): WeaponId
 	return BotWeaponPool[((index - 1) % #BotWeaponPool) + 1]
 end
 
+local function makeBotSpec(teamId: TeamId): BotManager.BotSpec
+	nextBotSerial += 1
+	local idx = nextBotSerial
+	local botName = GameConfig.BotNames[((idx - 1) % #GameConfig.BotNames) + 1]
+	if idx > #GameConfig.BotNames then
+		botName = botName .. " " .. tostring(idx)
+	end
+	return {
+		Id = "bot_" .. tostring(idx),
+		Name = botName,
+		Team = teamId,
+		WeaponId = pickBotWeapon(idx),
+	}
+end
+
+-- Adapte dynamiquement le nombre de bots selon le nombre de vrais joueurs (5v5 par défaut en MME)
+local function syncBotsToPlayerCount(): ()
+	if MatchRegistry.Phase ~= "InProgress" and MatchRegistry.Phase ~= "Countdown" then
+		return
+	end
+	if MatchRegistry.Mode == "ZOMBIES" then
+		return
+	end
+
+	local targetTotal = MatchRegistry.TotalCombatants
+	local isTdm = (MatchRegistry.Mode == "TDM")
+
+	local function countTeams(): (number, number, number)
+		local total = 0
+		local tf = 0
+		local op = 0
+		for _, entry in MatchRegistry.Participants do
+			total += 1
+			if entry.Team == "TaskForce" then
+				tf += 1
+			elseif entry.Team == "OpFor" then
+				op += 1
+			end
+		end
+		return total, tf, op
+	end
+
+	-- 1. Retirer les bots en trop quand des joueurs humains rejoignent
+	local total, tf, op = countTeams()
+	while total > targetTotal and BotManager.GetBotCount() > 0 do
+		local preferTeam: TeamId? = if isTdm then (if tf >= op then "TaskForce" else "OpFor") else nil
+		local removedId = BotManager.RemoveOneBot(preferTeam)
+		if removedId == nil then
+			break
+		end
+		MatchRegistry.Participants[removedId] = nil
+		total, tf, op = countTeams()
+	end
+
+	-- 2. Ajouter des bots de remplacement quand des joueurs humains quittent
+	while total < targetTotal do
+		local botTeam: TeamId = if isTdm then (if tf <= op then "TaskForce" else "OpFor") else "FFA"
+		local spec = makeBotSpec(botTeam)
+		MatchRegistry.Participants[spec.Id] = {
+			Id = spec.Id,
+			Name = spec.Name,
+			Team = botTeam,
+			IsBot = true,
+			IsAlive = true,
+			Level = 1 + ((nextBotSerial * 3) % 24),
+			Kills = 0,
+			Deaths = 0,
+			Score = 0,
+			Streak = 0,
+		}
+		BotManager.AddBot(spec, nextBotSerial)
+		total, tf, op = countTeams()
+	end
+
+	-- 3. Équilibrer les équipes en MME (5v5) en réaffectant un bot si besoin
+	if isTdm then
+		while math.abs(tf - op) >= 2 do
+			local fromTeam: TeamId = if tf > op then "TaskForce" else "OpFor"
+			local toTeam: TeamId = if tf > op then "OpFor" else "TaskForce"
+			local movedId = BotManager.ReassignOneBotTeam(fromTeam, toTeam)
+			if movedId == nil then
+				break
+			end
+			local botEntry = MatchRegistry.Participants[movedId]
+			if botEntry ~= nil then
+				botEntry.Team = toTeam
+				botEntry.IsAlive = true
+			end
+			total, tf, op = countTeams()
+		end
+	end
+end
+
 local function startMatch(mode: GameMode, totalCombatants: number, difficulty: BotDifficulty): ()
 	if MatchRegistry.Phase ~= "ModeSelect" then
 		return
@@ -418,8 +512,10 @@ local function startMatch(mode: GameMode, totalCombatants: number, difficulty: B
 	local modeDef = GameConfig.Modes[mode]
 	MatchRegistry.Phase = "Countdown"
 	MatchRegistry.Mode = mode
-	MatchRegistry.Difficulty = difficulty
+	-- Bots toujours en facile (Recruit) et 5v5 (10 combattants) par défaut en MME
+	MatchRegistry.Difficulty = "Recruit"
 	MatchRegistry.TotalCombatants = math.clamp(totalCombatants, 2, 12)
+	nextBotSerial = 0
 	MatchRegistry.TimeRemaining = modeDef.DurationSeconds
 	MatchRegistry.CountdownRemaining = GameConfig.Match.CountdownSeconds
 	MatchRegistry.TeamScores.TaskForce = 0
@@ -523,24 +619,12 @@ local function startMatch(mode: GameMode, totalCombatants: number, difficulty: B
 				end
 			end
 
-			local botName = GameConfig.BotNames[((i - 1) % #GameConfig.BotNames) + 1]
-			if i > #GameConfig.BotNames then
-				botName = botName .. " " .. tostring(i)
-			end
+			local spec = makeBotSpec(botTeam)
+			table.insert(botSpecs, spec)
 
-			local botId = "bot_" .. tostring(i)
-			local weaponId = pickBotWeapon(i)
-
-			table.insert(botSpecs, {
-				Id = botId,
-				Name = botName,
-				Team = botTeam,
-				WeaponId = weaponId,
-			})
-
-			MatchRegistry.Participants[botId] = {
-				Id = botId,
-				Name = botName,
+			MatchRegistry.Participants[spec.Id] = {
+				Id = spec.Id,
+				Name = spec.Name,
 				Team = botTeam,
 				IsBot = true,
 				IsAlive = true,
@@ -842,7 +926,7 @@ local function bindPlayer(player: Player): ()
 		end)
 	)
 
-	-- Si un joueur rejoint en cours de match, l'intégrer immédiatement
+	-- Si un joueur rejoint en cours de match, l'intégrer et adapter les bots (5v5)
 	if MatchRegistry.Phase == "InProgress" or MatchRegistry.Phase == "Countdown" then
 		local pId = getParticipantId(player)
 		local teamId: TeamId = if MatchRegistry.Mode == "TDM"
@@ -864,6 +948,7 @@ local function bindPlayer(player: Player): ()
 			Score = 0,
 			Streak = 0,
 		}
+		syncBotsToPlayerCount()
 		task.spawn(spawnPlayerCharacter, player, teamId, matchToken)
 		broadcastScoreboard()
 	end
@@ -892,6 +977,7 @@ local function unbindPlayer(player: Player): ()
 	local pId = getParticipantId(player)
 	if MatchRegistry.Participants[pId] ~= nil then
 		MatchRegistry.Participants[pId] = nil
+		syncBotsToPlayerCount()
 		broadcastScoreboard()
 	end
 	broadcastLobbyTeamCounts()
@@ -913,16 +999,12 @@ startMatchRemote.OnServerEvent:Connect(function(_player: Player, rawPayload: unk
 
 	local payload = rawPayload :: StartMatchPayload
 	local modeDef = GameConfig.GetMode(tostring(payload.Mode))
-	local diffDef = GameConfig.GetDifficulty(tostring(payload.Difficulty))
-	if modeDef == nil or diffDef == nil then
+	if modeDef == nil then
 		return
 	end
 
-	local combatants = if typeof(payload.TotalCombatants) == "number"
-		then math.round(payload.TotalCombatants)
-		else modeDef.DefaultCombatants
-
-	startMatch(modeDef.Id, combatants, diffDef.Id)
+	-- 5v5 par défaut en MME (10 combattants), bots en facile (Recruit) tout le temps
+	startMatch(modeDef.Id, modeDef.DefaultCombatants, "Recruit")
 end)
 
 selectTeamRemote.OnServerEvent:Connect(function(player: Player, rawChoice: unknown)

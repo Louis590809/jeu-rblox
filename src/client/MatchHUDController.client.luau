@@ -76,10 +76,7 @@ local safeTopY = FlockoTheme.GetTopbarSafeY(12)
 
 -- État local UI
 local selectedMode: GameMode = "TDM"
-local selectedCombatants: number = 10
-local selectedDifficulty: BotDifficulty = "Regular"
 local selectedTeamPref: TeamPreference = "Auto"
-local lobbyTeamCounts: LobbyTeamCountsPayload = { TaskForce = 0, OpFor = 0, Auto = 1 }
 local isTeamSelectOpen = false
 local selectedLoadout: LoadoutPayload = {
 	PrimaryId = WeaponConfig.DefaultLoadout.PrimaryId,
@@ -243,11 +240,12 @@ local coinValueLbl = FlockoTheme.MakeLabel(coinPill, "250", Fonts.Display, 19, C
 coinValueLbl.Position = UDim2.fromOffset(32, 0)
 coinValueLbl.Size = UDim2.new(1, -42, 1, 0)
 
--- Colonne Gauche style Arsenal (commence strictement SOUS les boutons Roblox !)
+-- Menu FLOKO WAR épuré en BAS À DROITE (opérateur 3D bien dégagé à gauche)
 local lobbyLeftCol = Instance.new("Frame")
-lobbyLeftCol.Name = "LobbyLeftColumn"
-lobbyLeftCol.Position = UDim2.fromOffset(28, safeTopY)
-lobbyLeftCol.Size = UDim2.fromOffset(442, 560)
+lobbyLeftCol.Name = "LobbyMenuDock"
+lobbyLeftCol.AnchorPoint = Vector2.new(1, 1)
+lobbyLeftCol.Position = UDim2.new(1, -24, 1, -22)
+lobbyLeftCol.Size = UDim2.fromOffset(430, 358)
 lobbyLeftCol.BackgroundTransparency = 1
 lobbyLeftCol.ZIndex = 4
 lobbyLeftCol.Parent = lobbyOverlay
@@ -272,7 +270,7 @@ logoTagPill.Size = UDim2.fromOffset(132, 24)
 logoTagPill.Parent = lobbyLeftCol
 FlockoTheme.StylePill(logoTagPill, Colors.Accent, 8, 2, Colors.Ink)
 
-local logoTagLbl = FlockoTheme.MakeLabel(logoTagPill, "FPS ROBLOX", Fonts.Bold, 11, Colors.Ink, Enum.TextXAlignment.Center)
+local logoTagLbl = FlockoTheme.MakeLabel(logoTagPill, "5V5 ROBLOX", Fonts.Bold, 11, Colors.Ink, Enum.TextXAlignment.Center)
 logoTagLbl.Size = UDim2.fromScale(1, 1)
 
 -- Barre d'XP segmentée façon Arsenal (image 10)
@@ -443,7 +441,7 @@ modeSectionLbl.Size = UDim2.fromOffset(200, 18)
 local modeDock = Instance.new("Frame")
 modeDock.Name = "ModeDock"
 modeDock.Position = UDim2.fromOffset(0, 270)
-modeDock.Size = UDim2.fromOffset(428, 198)
+modeDock.Size = UDim2.fromOffset(428, 86)
 modeDock.BackgroundTransparency = 1
 modeDock.Parent = lobbyLeftCol
 
@@ -461,9 +459,6 @@ type ModeCardRef = {
 }
 
 local modeButtons: { [string]: ModeCardRef } = {}
-local countButtons: { [number]: StyledChoice } = {}
-local diffButtons: { [string]: StyledChoice } = {}
-local lobbyTeamButtons: { [TeamPreference]: StyledChoice } = {}
 
 local refreshLobbyVisuals: () -> ()
 
@@ -507,100 +502,8 @@ for idx, spec in modeCardsSpec do
 
 	btn.MouseButton1Click:Connect(function()
 		selectedMode = spec.Id
-		selectedCombatants = GameConfig.Modes[spec.Id].DefaultCombatants
 		AudioManager.Play2D("Equip")
 		FlockoTheme.PopScale(btn, 1.06, 0.14)
-		refreshLobbyVisuals()
-	end)
-end
-
--- Options rapides (Camp MME + Nombre de combattants + Difficulté)
-local teamRow = Instance.new("Frame")
-teamRow.Name = "TeamOptions"
-teamRow.Position = UDim2.fromOffset(0, 94)
-teamRow.Size = UDim2.fromOffset(428, 36)
-teamRow.BackgroundTransparency = 1
-teamRow.Parent = modeDock
-
-local teamRowLabel = FlockoTheme.MakeOutlinedLabel(teamRow, "CAMP", Fonts.Bold, 11, Colors.TextOnDark, Enum.TextXAlignment.Left, 2)
-teamRowLabel.Position = UDim2.fromOffset(2, 0)
-teamRowLabel.Size = UDim2.fromOffset(46, 34)
-
-local lobbyTeamSpecs: { { Id: TeamPreference, Width: number, Label: string, Variant: FlockoTheme.ButtonVariant } } = {
-	{ Id = "Auto", Width = 104, Label = "AUTO", Variant = "Neutral" },
-	{ Id = "TaskForce", Width = 128, Label = "TF141", Variant = "Neutral" },
-	{ Id = "OpFor", Width = 128, Label = "OPFOR", Variant = "Neutral" },
-}
-local teamBtnX = 52
-for _, spec in lobbyTeamSpecs do
-	local btn = Instance.new("TextButton")
-	btn.Name = "Team_" .. spec.Id
-	btn.Position = UDim2.fromOffset(teamBtnX, 0)
-	btn.Size = UDim2.fromOffset(spec.Width, 34)
-	btn.Font = Fonts.Bold
-	btn.TextSize = 12
-	btn.TextColor3 = Colors.Ink
-	btn.Text = spec.Label
-	btn.Parent = teamRow
-	local st = FlockoTheme.StyleButton(btn, spec.Variant, 9, 3)
-	lobbyTeamButtons[spec.Id] = { Btn = btn, Style = st }
-	teamBtnX += spec.Width + 8
-
-	btn.MouseButton1Click:Connect(function()
-		selectedTeamPref = spec.Id
-		AudioManager.Play2D("Equip")
-		selectTeamRemote:FireServer(spec.Id)
-		refreshLobbyVisuals()
-	end)
-end
-
-local optionsRow = Instance.new("Frame")
-optionsRow.Name = "QuickOptions"
-optionsRow.Position = UDim2.fromOffset(0, 138)
-optionsRow.Size = UDim2.fromOffset(428, 72)
-optionsRow.BackgroundTransparency = 1
-optionsRow.Parent = modeDock
-
-local countX = 0
-for _, countVal in GameConfig.CombatantOptions do
-	local btn = Instance.new("TextButton")
-	btn.Position = UDim2.fromOffset(countX, 0)
-	btn.Size = UDim2.fromOffset(44, 32)
-	btn.Font = Fonts.Display
-	btn.TextSize = 17
-	btn.TextColor3 = Colors.Ink
-	btn.Text = tostring(countVal)
-	btn.Parent = optionsRow
-	local st = FlockoTheme.StyleButton(btn, "Neutral", 9, 3)
-	countButtons[countVal] = { Btn = btn, Style = st }
-	countX += 50
-
-	btn.MouseButton1Click:Connect(function()
-		selectedCombatants = countVal
-		AudioManager.Play2D("Equip")
-		refreshLobbyVisuals()
-	end)
-end
-
-local diffOrder: { BotDifficulty } = { "Recruit", "Regular", "Veteran" }
-local diffX = 0
-for _, diffId in diffOrder do
-	local def = GameConfig.Difficulties[diffId]
-	local btn = Instance.new("TextButton")
-	btn.Position = UDim2.fromOffset(diffX, 40)
-	btn.Size = UDim2.fromOffset(102, 32)
-	btn.Font = Fonts.Bold
-	btn.TextSize = 12
-	btn.TextColor3 = Colors.Ink
-	btn.Text = upperFR(def.DisplayName)
-	btn.Parent = optionsRow
-	local st = FlockoTheme.StyleButton(btn, "Neutral", 9, 3)
-	diffButtons[diffId] = { Btn = btn, Style = st }
-	diffX += 110
-
-	btn.MouseButton1Click:Connect(function()
-		selectedDifficulty = diffId
-		AudioManager.Play2D("Equip")
 		refreshLobbyVisuals()
 	end)
 end
@@ -608,51 +511,17 @@ end
 launchBtn.MouseButton1Click:Connect(function()
 	AudioManager.Play2D("MatchStart")
 	FlockoTheme.PopScale(launchBtn, 1.05, 0.14)
+	local modeDef = GameConfig.Modes[selectedMode]
 	startMatchRemote:FireServer({
 		Mode = selectedMode,
-		TotalCombatants = selectedCombatants,
-		Difficulty = selectedDifficulty,
+		TotalCombatants = modeDef.DefaultCombatants,
+		Difficulty = "Recruit",
 	})
 end)
 
 refreshLobbyVisuals = function(): ()
 	local isCrousty = (selectedMode == "ZOMBIES")
 	local isTdm = (selectedMode == "TDM")
-	teamRow.Visible = isTdm
-	optionsRow.Visible = not isCrousty
-	optionsRow.Position = UDim2.fromOffset(0, if isTdm then 138 else 96)
-
-	local autoItem = lobbyTeamButtons["Auto"]
-	if autoItem ~= nil then
-		local active = (selectedTeamPref == "Auto")
-		autoItem.Style.SetActive(active)
-		local txt = if lobbyTeamCounts.Auto > 0 then string.format("AUTO • %d", lobbyTeamCounts.Auto) else "AUTO"
-		FlockoTheme.SetButtonLabelText(autoItem.Btn, txt, Colors.Ink)
-	end
-
-	local tfItem = lobbyTeamButtons["TaskForce"]
-	if tfItem ~= nil then
-		local active = (selectedTeamPref == "TaskForce")
-		if active then
-			tfItem.Style.SetColors(Colors.TeamTaskForce, Colors.TeamTaskForceBright, Colors.TeamTaskForceDark)
-			FlockoTheme.SetButtonLabelText(tfItem.Btn, string.format("TF141 • %d", lobbyTeamCounts.TaskForce), Colors.TextOnDark)
-		else
-			tfItem.Style.SetColors(Colors.SurfaceLight, Colors.SurfaceHover, Colors.SurfaceDepth)
-			FlockoTheme.SetButtonLabelText(tfItem.Btn, string.format("TF141 • %d", lobbyTeamCounts.TaskForce), Colors.TeamTaskForceDark)
-		end
-	end
-
-	local opItem = lobbyTeamButtons["OpFor"]
-	if opItem ~= nil then
-		local active = (selectedTeamPref == "OpFor")
-		if active then
-			opItem.Style.SetColors(Colors.TeamOpFor, Colors.TeamOpForBright, Colors.TeamOpForDark)
-			FlockoTheme.SetButtonLabelText(opItem.Btn, string.format("OPFOR • %d", lobbyTeamCounts.OpFor), Colors.TextOnDark)
-		else
-			opItem.Style.SetColors(Colors.SurfaceLight, Colors.SurfaceHover, Colors.SurfaceDepth)
-			FlockoTheme.SetButtonLabelText(opItem.Btn, string.format("OPFOR • %d", lobbyTeamCounts.OpFor), Colors.TeamOpForDark)
-		end
-	end
 
 	for modeId, item in modeButtons do
 		local active = (selectedMode == modeId)
@@ -661,19 +530,11 @@ refreshLobbyVisuals = function(): ()
 		item.Meta.TextColor3 = if active then Colors.Ink else Colors.InkMuted
 	end
 
-	for countVal, item in countButtons do
-		item.Style.SetActive(selectedCombatants == countVal)
-	end
-
-	for diffId, item in diffButtons do
-		item.Style.SetActive(selectedDifficulty == diffId)
-	end
-
 	launchTitleLbl.Text = if isCrousty then "DÉFENDRE" else "JOUER"
 	launchSubLbl.Text = if isCrousty
-		then "MODE TASTY CROUSTY • VAGUES TYCOON"
-		elseif isTdm then string.format("MME %d COMBATTANTS • %s", selectedCombatants, upperFR(GameConfig.Difficulties[selectedDifficulty].DisplayName))
-		else string.format("MÊLÉE %d COMBATTANTS • %s", selectedCombatants, upperFR(GameConfig.Difficulties[selectedDifficulty].DisplayName))
+		then "TASTY CROUSTY  •  VAGUES TYCOON"
+		elseif isTdm then "MME 5V5  •  BOTS ADAPTATIFS"
+		else "MÊLÉE GÉNÉRALE  •  BOTS ADAPTATIFS"
 end
 
 refreshLobbyVisuals()
@@ -2695,17 +2556,8 @@ killFeedRemote.OnClientEvent:Connect(function(rawPayload: unknown)
 	pushKillFeedItem(rawPayload :: KillFeedPayload)
 end)
 
-lobbyTeamsRemote.OnClientEvent:Connect(function(rawPayload: unknown)
-	if typeof(rawPayload) ~= "table" then
-		return
-	end
-	local payload = rawPayload :: LobbyTeamCountsPayload
-	lobbyTeamCounts = {
-		TaskForce = if typeof(payload.TaskForce) == "number" then payload.TaskForce else 0,
-		OpFor = if typeof(payload.OpFor) == "number" then payload.OpFor else 0,
-		Auto = if typeof(payload.Auto) == "number" then payload.Auto else 0,
-	}
-	refreshLobbyVisuals()
+lobbyTeamsRemote.OnClientEvent:Connect(function(_rawPayload: unknown)
+	-- Les équipes et bots s'équilibrent automatiquement en 5v5
 end)
 
 teamSwitchFeedbackRemote.OnClientEvent:Connect(function(rawPayload: unknown)

@@ -266,6 +266,74 @@ local function computePelletDirection(baseDir: Vector3, coneDeg: number): Vector
 	return (lookCF * CFrame.Angles(math.sin(angle) * radius, math.cos(angle) * radius, 0)).LookVector.Unit
 end
 
+-- Balayage de mêlée en cône devant le joueur pour rendre le Karambit fiable en combat rapproché
+local function findMeleeConeTarget(
+	shooterCharacter: Model,
+	origin: Vector3,
+	unitDirection: Vector3,
+	range: number
+): (Model?, Humanoid?, boolean)
+	local maxRange = range + 1.5
+	local minDot = 0.62
+	local bestModel: Model? = nil
+	local bestHumanoid: Humanoid? = nil
+	local bestDist = maxRange + 1
+	local bestHeadshot = false
+
+	local candidates: { Model } = {}
+	for _, otherPlayer in Players:GetPlayers() do
+		local c = otherPlayer.Character
+		if c ~= nil and c ~= shooterCharacter then
+			table.insert(candidates, c)
+		end
+	end
+	for _, folderName in { "Bots", "Zombies" } do
+		local folder = Workspace:FindFirstChild(folderName)
+		if folder ~= nil then
+			for _, child in folder:GetChildren() do
+				if child:IsA("Model") and child ~= shooterCharacter then
+					table.insert(candidates, child)
+				end
+			end
+		end
+	end
+
+	for _, candidate in candidates do
+		local hum = getAliveHumanoid(candidate)
+		if hum ~= nil then
+			local targetPart = candidate:FindFirstChild("UpperTorso")
+				or candidate:FindFirstChild("Torso")
+				or candidate:FindFirstChild("HumanoidRootPart")
+			local headPart = candidate:FindFirstChild("Head")
+			if targetPart ~= nil and targetPart:IsA("BasePart") then
+				local toTarget = targetPart.Position - origin
+				local dist = toTarget.Magnitude
+				if dist <= maxRange and dist < bestDist and dist > 0.01 then
+					local dirToTarget = toTarget / dist
+					local dot = unitDirection:Dot(dirToTarget)
+					if dot >= minDot then
+						local losRay = performPenetratingRaycast(shooterCharacter, origin, dirToTarget, dist + 0.5)
+						local clearOrHitTarget = (losRay == nil) or losRay.Instance:IsDescendantOf(candidate)
+						if clearOrHitTarget then
+							bestDist = dist
+							bestModel = candidate
+							bestHumanoid = hum
+							if headPart ~= nil and headPart:IsA("BasePart") then
+								local toHead = headPart.Position - origin
+								bestHeadshot = (toHead.Magnitude > 0.01) and (unitDirection:Dot(toHead.Unit) >= 0.94)
+							else
+								bestHeadshot = false
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
+	return bestModel, bestHumanoid, bestHeadshot
+end
+
 local function onShootRequested(player: Player, rawOrigin: unknown, rawDirection: unknown): ()
 	if MatchRegistry.Phase ~= "InProgress" then
 		return
@@ -385,6 +453,27 @@ local function onShootRequested(player: Player, rawOrigin: unknown, rawDirection
 		end
 	end
 
+	-- Si un coup de couteau manque de quelques pixels le rayon central, vérifier le cône rapproché devant la caméra
+	if isMelee and next(hitTotals) == nil then
+		local meleeModel, meleeHum, meleeHeadshot = findMeleeConeTarget(character, origin, unitDirection, stats.Range)
+		if meleeModel ~= nil and meleeHum ~= nil and meleeHum.Health > 0 then
+			local rawDamage = if meleeHeadshot
+				then stats.Damage * stats.HeadshotMultiplier
+				else stats.Damage
+			rawDamage *= TastyCroustyManager.GetPlayerDamageMultiplier(player)
+
+			local hitApplied, wasEliminated, finalDamage =
+				MatchRegistry.ApplyDamage(character, meleeModel, rawDamage, stats.Id, meleeHeadshot)
+			if hitApplied then
+				hitTotals[meleeModel] = {
+					Damage = finalDamage,
+					Eliminated = wasEliminated,
+					Headshot = meleeHeadshot,
+				}
+			end
+		end
+	end
+
 	for victimModel, agg in hitTotals do
 		local feedback: CombatFeedbackPayload = {
 			Kind = if agg.Eliminated then "Kill" else "Hit",
@@ -421,6 +510,9 @@ local function onReloadRequested(player: Player): ()
 
 	local weaponId = getEquippedWeaponId(state)
 	local stats = getEffectiveStats(state, weaponId)
+	if stats.Category == "Melee" then
+		return
+	end
 	local ammo = state.AmmoByWeapon[weaponId]
 	if ammo == nil then
 		return
@@ -631,11 +723,7 @@ local function setupPlayer(player: Player): ()
 			[3] = defaultLoadout.MeleeId,
 		},
 		EquippedSlot = 1,
-		AmmoByWeapon = {
-			[defaultLoadout.PrimaryId] = makeAmmoForWeapon(defaultLoadout.PrimaryId),
-			[defaultLoadout.SecondaryId] = makeAmmoForWeapon(defaultLoadout.SecondaryId),
-			[defaultLoadout.MeleeId] = makeAmmoForWeapon(defaultLoadout.MeleeId),
-		},
+		AmmoByWeapon = {},
 		GrenadeId = defaultLoadout.GrenadeId,
 		GrenadeCount = WeaponConfig.Grenades[defaultLoadout.GrenadeId].MaxCount,
 		LastFireClock = 0,
@@ -644,6 +732,9 @@ local function setupPlayer(player: Player): ()
 		ReloadToken = 0,
 		Connections = {},
 	}
+	state.AmmoByWeapon[defaultLoadout.PrimaryId] = makeAmmoForWeapon(state, defaultLoadout.PrimaryId)
+	state.AmmoByWeapon[defaultLoadout.SecondaryId] = makeAmmoForWeapon(state, defaultLoadout.SecondaryId)
+	state.AmmoByWeapon[defaultLoadout.MeleeId] = makeAmmoForWeapon(state, defaultLoadout.MeleeId)
 	playerStates[player] = state
 
 	local charConn = player.CharacterAdded:Connect(function()

@@ -171,68 +171,54 @@ local function buildStage(): ()
 	folder.Parent = Workspace
 	stageFolder = folder
 
-	-- Sol béton clair tactique + podium propre (style Roblox lumineux, jamais noir)
-	makePart(folder, "StageFloor", Vector3.new(44, 1, 44), CFrame.new(STAGE_ORIGIN + Vector3.new(0, -0.5, 0)), Color3.fromRGB(168, 174, 184), Enum.Material.Concrete)
-	makePart(folder, "StagePad", Vector3.new(7.5, 0.25, 7.5), CFrame.new(STAGE_ORIGIN + Vector3.new(0.8, 0.12, 0)), Color3.fromRGB(116, 126, 142), Enum.Material.SmoothPlastic)
-	makePart(folder, "PadAccent", Vector3.new(7.7, 0.1, 0.24), CFrame.new(STAGE_ORIGIN + Vector3.new(0.8, 0.26, -3.75)), Color3.fromRGB(255, 192, 36), Enum.Material.Neon)
+	-- Sol béton mat équilibré + podium tactique (contraste naturel sous le soleil Roblox, zéro surexposition)
+	makePart(folder, "StageFloor", Vector3.new(44, 1, 44), CFrame.new(STAGE_ORIGIN + Vector3.new(0, -0.5, 0)), Color3.fromRGB(92, 98, 110), Enum.Material.Concrete)
+	makePart(folder, "StagePad", Vector3.new(7.5, 0.25, 7.5), CFrame.new(STAGE_ORIGIN + Vector3.new(0.8, 0.12, 0)), Color3.fromRGB(68, 76, 90), Enum.Material.SmoothPlastic)
+	makePart(folder, "PadAccent", Vector3.new(7.7, 0.1, 0.24), CFrame.new(STAGE_ORIGIN + Vector3.new(0.8, 0.26, -3.75)), Color3.fromRGB(240, 178, 32), Enum.Material.SmoothPlastic)
 
-	-- Décor tactique lumineux (béton clair, caisses, sacs de sable)
-	makePart(folder, "BackWall_L", Vector3.new(15, 11, 2.2), CFrame.new(STAGE_ORIGIN + Vector3.new(-8.5, 5.5, 9.5)) * CFrame.Angles(0, math.rad(14), 0), Color3.fromRGB(186, 192, 202), Enum.Material.Concrete)
-	makePart(folder, "BackWall_R", Vector3.new(15, 9.5, 2.2), CFrame.new(STAGE_ORIGIN + Vector3.new(9.5, 4.75, 10.5)) * CFrame.Angles(0, math.rad(-16), 0), Color3.fromRGB(174, 182, 194), Enum.Material.Concrete)
-	makePart(folder, "BackStripe", Vector3.new(15.1, 0.55, 2.3), CFrame.new(STAGE_ORIGIN + Vector3.new(-8.5, 2.4, 9.5)) * CFrame.Angles(0, math.rad(14), 0), Color3.fromRGB(255, 192, 36), Enum.Material.SmoothPlastic)
-	makePart(folder, "Crate_1", Vector3.new(3.2, 2.2, 2.4), CFrame.new(STAGE_ORIGIN + Vector3.new(-4.8, 1.1, 4.5)) * CFrame.Angles(0, math.rad(22), 0), Color3.fromRGB(92, 118, 96), Enum.Material.SmoothPlastic)
-	makePart(folder, "Crate_2", Vector3.new(2.4, 1.6, 2.4), CFrame.new(STAGE_ORIGIN + Vector3.new(5.8, 0.8, 4.2)) * CFrame.Angles(0, math.rad(-18), 0), Color3.fromRGB(168, 136, 94), Enum.Material.WoodPlanks)
+	-- Décor tactique équilibré (béton moyen, caisses, sacs de sable)
+	makePart(folder, "BackWall_L", Vector3.new(15, 11, 2.2), CFrame.new(STAGE_ORIGIN + Vector3.new(-8.5, 5.5, 9.5)) * CFrame.Angles(0, math.rad(14), 0), Color3.fromRGB(108, 116, 128), Enum.Material.Concrete)
+	makePart(folder, "BackWall_R", Vector3.new(15, 9.5, 2.2), CFrame.new(STAGE_ORIGIN + Vector3.new(9.5, 4.75, 10.5)) * CFrame.Angles(0, math.rad(-16), 0), Color3.fromRGB(98, 106, 118), Enum.Material.Concrete)
+	makePart(folder, "BackStripe", Vector3.new(15.1, 0.55, 2.3), CFrame.new(STAGE_ORIGIN + Vector3.new(-8.5, 2.4, 9.5)) * CFrame.Angles(0, math.rad(14), 0), Color3.fromRGB(232, 168, 32), Enum.Material.SmoothPlastic)
+	makePart(folder, "Crate_1", Vector3.new(3.2, 2.2, 2.4), CFrame.new(STAGE_ORIGIN + Vector3.new(-4.8, 1.1, 4.5)) * CFrame.Angles(0, math.rad(22), 0), Color3.fromRGB(78, 102, 82), Enum.Material.SmoothPlastic)
+	makePart(folder, "Crate_2", Vector3.new(2.4, 1.6, 2.4), CFrame.new(STAGE_ORIGIN + Vector3.new(5.8, 0.8, 4.2)) * CFrame.Angles(0, math.rad(-18), 0), Color3.fromRGB(134, 106, 74), Enum.Material.WoodPlanks)
 
 	-- Sacs de sable à droite
 	for i = 0, 2 do
-		makePart(folder, "Sandbag_" .. tostring(i), Vector3.new(2.2, 0.75, 1.1), CFrame.new(STAGE_ORIGIN + Vector3.new(4.2 + i * 0.3, 0.4 + i * 0.65, 2.6)) * CFrame.Angles(0, math.rad(-24), 0), Color3.fromRGB(196, 178, 142), Enum.Material.Fabric)
+		makePart(folder, "Sandbag_" .. tostring(i), Vector3.new(2.2, 0.75, 1.1), CFrame.new(STAGE_ORIGIN + Vector3.new(4.2 + i * 0.3, 0.4 + i * 0.65, 2.6)) * CFrame.Angles(0, math.rad(-24), 0), Color3.fromRGB(154, 138, 108), Enum.Material.Fabric)
 	end
 
-	-- Éclairage jour lumineux + léger contre-jour chaud
-	local warmAnchor = makePart(folder, "WarmLight", Vector3.new(0.5, 0.5, 0.5), CFrame.new(STAGE_ORIGIN + Vector3.new(6.5, 7.5, -4.5)), Color3.fromRGB(255, 240, 210), Enum.Material.Neon, 1)
-	local warmLight = Instance.new("PointLight")
-	warmLight.Color = Color3.fromRGB(255, 242, 218)
-	warmLight.Brightness = 3.4
-	warmLight.Range = 36
-	warmLight.Parent = warmAnchor
+	-- Un seul léger remplissage frontal doux (la lumière du jour Roblox éclaire naturellement le reste sans brûler l'image)
+	local fillAnchor = makePart(folder, "SoftFillLight", Vector3.new(0.5, 0.5, 0.5), CFrame.new(STAGE_ORIGIN + Vector3.new(1.5, 5.2, -5.2)), Color3.fromRGB(255, 246, 234), Enum.Material.SmoothPlastic, 1)
+	local fillLight = Instance.new("PointLight")
+	fillLight.Color = Color3.fromRGB(255, 246, 234)
+	fillLight.Brightness = 0.45
+	fillLight.Range = 16
+	fillLight.Parent = fillAnchor
 
-	local coolAnchor = makePart(folder, "CoolLight", Vector3.new(0.5, 0.5, 0.5), CFrame.new(STAGE_ORIGIN + Vector3.new(-6.5, 7.2, -5.5)), Color3.fromRGB(205, 230, 255), Enum.Material.Neon, 1)
-	local coolLight = Instance.new("PointLight")
-	coolLight.Color = Color3.fromRGB(215, 236, 255)
-	coolLight.Brightness = 2.8
-	coolLight.Range = 36
-	coolLight.Parent = coolAnchor
-
-	local rimAnchor = makePart(folder, "RimLight", Vector3.new(0.5, 0.5, 0.5), CFrame.new(STAGE_ORIGIN + Vector3.new(0.8, 6.0, 6.0)), Color3.fromRGB(255, 130, 42), Enum.Material.Neon, 1)
-	local rimLight = Instance.new("PointLight")
-	rimLight.Color = Color3.fromRGB(255, 128, 42)
-	rimLight.Brightness = 4.0
-	rimLight.Range = 24
-	rimLight.Parent = rimAnchor
-
-	-- Particules de braises flottantes (signature visuelle couverture FLOKO WAR)
+	-- Particules de braises discrètes en arrière-plan
 	local emberEmitterPart = makePart(folder, "EmberSource", Vector3.new(16, 0.4, 8), CFrame.new(STAGE_ORIGIN + Vector3.new(1, 0.4, 4.5)), Color3.fromRGB(255, 120, 30), Enum.Material.SmoothPlastic, 1)
 	local embers = Instance.new("ParticleEmitter")
 	embers.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 210, 110)),
-		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(245, 122, 34)),
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 200, 95)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(240, 120, 32)),
 		ColorSequenceKeypoint.new(1, Color3.fromRGB(160, 40, 15)),
 	})
 	embers.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.08),
-		NumberSequenceKeypoint.new(0.6, 0.12),
+		NumberSequenceKeypoint.new(0, 0.06),
+		NumberSequenceKeypoint.new(0.6, 0.09),
 		NumberSequenceKeypoint.new(1, 0),
 	})
-	embers.LightEmission = 1
+	embers.LightEmission = 0.6
 	embers.Lifetime = NumberRange.new(2.2, 4.4)
-	embers.Rate = 24
-	embers.Speed = NumberRange.new(1.8, 4.2)
+	embers.Rate = 14
+	embers.Speed = NumberRange.new(1.6, 3.6)
 	embers.SpreadAngle = Vector2.new(28, 28)
-	embers.Acceleration = Vector3.new(-1.2, 1.4, 0)
+	embers.Acceleration = Vector3.new(-1.0, 1.2, 0)
 	embers.Parent = emberEmitterPart
 
-	-- Opérateur FLOKO Nike Tech au centre-droit du podium (face caméra -Z)
-	local operatorCF = CFrame.new(STAGE_ORIGIN + Vector3.new(0.8, 0.25, 0)) * CFrame.Angles(0, math.rad(14), 0)
+	-- Opérateur FLOKO Nike Tech légèrement tourné vers le menu en bas à droite
+	local operatorCF = CFrame.new(STAGE_ORIGIN + Vector3.new(0.8, 0.25, 0)) * CFrame.Angles(0, math.rad(-14), 0)
 	weaponAnchorCF = buildOperatorModel(folder, operatorCF)
 end
 
@@ -242,27 +228,20 @@ local function enablePostFX(enabled: boolean): ()
 			local dof = Instance.new("DepthOfFieldEffect")
 			dof.Name = "FlokoLobbyDOF"
 			dof.FocusDistance = 10.5
-			dof.InFocusRadius = 7.5
+			dof.InFocusRadius = 9.0
 			dof.NearIntensity = 0
-			dof.FarIntensity = 0.42
+			dof.FarIntensity = 0.18
 			dof.Parent = Lighting
 			dofEffect = dof
 		end
-		if bloomEffect == nil then
-			local bloom = Instance.new("BloomEffect")
-			bloom.Name = "FlokoLobbyBloom"
-			bloom.Intensity = 0.35
-			bloom.Size = 18
-			bloom.Threshold = 1.15
-			bloom.Parent = Lighting
-			bloomEffect = bloom
-		end
+		-- Pas de BloomEffect dans le lobby pour éviter tout éblouissement blanc
 		if colorEffect == nil then
 			local cc = Instance.new("ColorCorrectionEffect")
 			cc.Name = "FlokoLobbyGrade"
-			cc.Contrast = 0.08
+			cc.Brightness = -0.02
+			cc.Contrast = 0.04
 			cc.Saturation = 0.06
-			cc.TintColor = Color3.fromRGB(255, 248, 240)
+			cc.TintColor = Color3.fromRGB(255, 255, 255)
 			cc.Parent = Lighting
 			colorEffect = cc
 		end
@@ -359,11 +338,11 @@ function LobbyScene.StepCamera(dt: number, camera: Camera): ()
 		return
 	end
 	animClock += dt
-	local swayX = math.sin(animClock * 0.45) * 0.28
-	local swayY = math.cos(animClock * 0.35) * 0.12
-	-- Cadrage façon Arsenal : l'opérateur 3D est bien dégagé sur la moitié droite (colonne gauche libre pour le menu)
-	local camPos = STAGE_ORIGIN + Vector3.new(2.15 + swayX, 3.85 + swayY, -9.4)
-	local lookTarget = STAGE_ORIGIN + Vector3.new(2.25, 3.35, 0.2)
+	local swayX = math.sin(animClock * 0.45) * 0.24
+	local swayY = math.cos(animClock * 0.35) * 0.10
+	-- Opérateur 3D bien dégagé sur la moitié gauche (menu FLOKO WAR en bas à droite)
+	local camPos = STAGE_ORIGIN + Vector3.new(-0.85 + swayX, 3.75 + swayY, -9.4)
+	local lookTarget = STAGE_ORIGIN + Vector3.new(-0.95, 3.25, 0.2)
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = 46
 	camera.CFrame = CFrame.lookAt(camPos, lookTarget)
