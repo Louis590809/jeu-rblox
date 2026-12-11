@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 
 local WeaponConfig = require(script.Parent.WeaponConfig)
 local WeaponMeshData = require(script.Parent.WeaponMeshData)
+local SculptedWeaponBuilder = require(script.Parent.SculptedWeaponBuilder)
 
 type WeaponStats = WeaponConfig.WeaponStats
 type WeaponAttachments = WeaponConfig.WeaponAttachments
@@ -447,9 +448,19 @@ local function createSubPart(
 	color: Color3,
 	material: Enum.Material,
 	transparency: number?,
-	reflectance: number?
-): Part
-	local part = Instance.new("Part")
+	reflectance: number?,
+	shape: ("Block" | "Cylinder" | "Wedge")?
+): BasePart
+	local part: BasePart
+	if shape == "Wedge" then
+		part = Instance.new("WedgePart")
+	else
+		local normalPart = Instance.new("Part")
+		if shape == "Cylinder" then
+			normalPart.Shape = Enum.PartType.Cylinder
+		end
+		part = normalPart
+	end
 	part.Name = name
 	part.Size = size
 	part.Color = color
@@ -707,33 +718,6 @@ local function appendArms(
 	end
 end
 
-local function appendFallbackBody(
-	addPart: (string, Vector3, Color3, Enum.Material, CFrame, string?, number?, number?) -> (),
-	stats: WeaponStats,
-	skin: WeaponSkin
-): ()
-	local darkSteel = Color3.fromRGB(26, 28, 34)
-	local mainColor = skin.PrimaryColor or stats.ViewmodelColor
-	local accentColor = skin.AccentColor or stats.AccentColor
-	local mainMat = skin.PrimaryMaterial or Enum.Material.Metal
-	local skinReflect = skin.Reflectance or 0
-
-	if stats.Category == "Melee" then
-		addPart("FallbackBlade", Vector3.new(0.04, 0.14, 0.52), mainColor, mainMat, CFrame.new(0, 0, -0.18), "Body", 0, skinReflect)
-		addPart("FallbackHandle", Vector3.new(0.07, 0.10, 0.28), accentColor, Enum.Material.SmoothPlastic, CFrame.new(0, 0.04, 0.12), "Body")
-	elseif stats.Category == "Pistol" then
-		addPart("FallbackFrame", Vector3.new(0.12, 0.10, 0.72), accentColor, Enum.Material.SmoothPlastic, CFrame.new(0, 0.04, -0.06), "Body")
-		addPart("FallbackGrip", Vector3.new(0.11, 0.32, 0.15), accentColor, Enum.Material.SmoothPlastic, CFrame.new(0, -0.16, 0.22) * CFrame.Angles(math.rad(-14), 0, 0), "Body")
-		addPart("FallbackSlide", Vector3.new(0.125, 0.10, 0.76), mainColor, mainMat, CFrame.new(0, 0.13, -0.06), "Bolt", 0, skinReflect)
-		addPart("FallbackMag", Vector3.new(0.08, 0.26, 0.11), darkSteel, Enum.Material.Metal, CFrame.new(0, -0.18, 0.23) * CFrame.Angles(math.rad(-14), 0, 0), "Magazine")
-	else
-		addPart("FallbackBody", Vector3.new(0.16, 0.16, 1.1), mainColor, mainMat, CFrame.new(0, 0.04, -0.05), "Body", 0, skinReflect)
-		addPart("FallbackBarrel", Vector3.new(0.07, 0.07, 0.85), darkSteel, Enum.Material.Metal, CFrame.new(0, 0.06, -0.82), "Body")
-		addPart("FallbackGrip", Vector3.new(0.11, 0.28, 0.14), accentColor, Enum.Material.SmoothPlastic, CFrame.new(0, -0.18, 0.26) * CFrame.Angles(math.rad(-16), 0, 0), "Body")
-		addPart("FallbackMag", Vector3.new(0.09, 0.34, 0.15), darkSteel, Enum.Material.Metal, CFrame.new(0, -0.22, -0.10), "Magazine")
-	end
-end
-
 function WeaponModelBuilder.Build(
 	stats: WeaponStats,
 	includeArms: boolean,
@@ -760,15 +744,34 @@ function WeaponModelBuilder.Build(
 		localOffset: CFrame,
 		role: string?,
 		transparency: number?,
-		reflectance: number?
-	): Part
-		local p = createSubPart(container, name, size, color, material, transparency, reflectance)
+		reflectance: number?,
+		shape: ("Block" | "Cylinder" | "Wedge")?
+	): BasePart
+		local p = createSubPart(container, name, size, color, material, transparency, reflectance, shape)
 		table.insert(parts, {
 			Part = p,
 			LocalOffset = localOffset,
 			Role = role or "Body",
 		})
 		return p
+	end
+
+	local function addStyledPart(
+		name: string,
+		size: Vector3,
+		defaultColor: Color3,
+		defaultMaterial: Enum.Material,
+		localOffset: CFrame,
+		skinSlot: string,
+		role: string?,
+		shape: ("Block" | "Cylinder" | "Wedge")?,
+		transparency: number?,
+		reflectance: number?
+	): ()
+		local col, mat, resolvedTransp, refl = resolveSkinAppearance(skinSlot, defaultColor, defaultMaterial, skin)
+		local finalTransp = transparency or resolvedTransp
+		local finalRefl = reflectance or refl
+		addPart(name, size, col, mat, localOffset, role or "Body", finalTransp, finalRefl, shape)
 	end
 
 	local hasOptic = (attachments ~= nil and attachments.Optic ~= nil)
@@ -848,16 +851,14 @@ function WeaponModelBuilder.Build(
 	end
 
 	if not isMeshReady then
-		appendFallbackBody(addPart, stats, skin)
+		SculptedWeaponBuilder.AppendWeapon(addStyledPart, stats, hasOptic)
 		if stats.HasAddedIronSights and not hasOptic then
 			addShotgunIronSights(addPart, stats.SightAlignOffset.Y, darkSteel)
 		end
 	end
 
-	-- Équipements / accessoires futurs (Optic, Muzzle, Underbarrel, Magazine)
-	if isMeshReady or not IS_CLIENT then
-		buildAttachmentParts(container, parts, stats, attachments, skin)
-	end
+	-- Équipements / accessoires (Optic, Muzzle, Underbarrel, Magazine) sur tous les niveaux de rendu
+	buildAttachmentParts(container, parts, stats, attachments, skin)
 
 	-- Point de sortie des balles (Muzzle)
 	local muzzle = createSubPart(container, "VM_Muzzle", Vector3.new(0.08, 0.08, 0.08), Color3.fromRGB(255, 220, 120), Enum.Material.Neon, 1)

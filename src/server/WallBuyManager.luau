@@ -26,6 +26,7 @@ local WallBuyPlacements: { { WeaponId: string, CFrame: CFrame } } = {
 	{ WeaponId = "MAC10", CFrame = CFrame.new(-80, 5.2, -41.75) * CFrame.Angles(0, math.rad(180), 0) },
 	{ WeaponId = "STERLING", CFrame = CFrame.new(41.75, 5.2, -55) * CFrame.Angles(0, math.rad(90), 0) },
 	{ WeaponId = "SHOTGUN", CFrame = CFrame.new(-74, 5.2, 41.75) },
+	{ WeaponId = "AK47", CFrame = CFrame.new(-42, 5.2, -41.75) * CFrame.Angles(0, math.rad(180), 0) },
 	{ WeaponId = "HK33", CFrame = CFrame.new(-91.75, 5.2, -98) * CFrame.Angles(0, math.rad(-90), 0) },
 	{ WeaponId = "SKS", CFrame = CFrame.new(55, 5.2, -41.75) * CFrame.Angles(0, math.rad(180), 0) },
 	{ WeaponId = "HONEY_BADGER", CFrame = CFrame.new(41.75, 5.2, 59) * CFrame.Angles(0, math.rad(90), 0) },

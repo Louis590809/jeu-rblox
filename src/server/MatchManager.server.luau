@@ -386,6 +386,7 @@ end
 
 local BotWeaponPool: { WeaponId } = {
 	"M4A1",
+	"AK47",
 	"HK33",
 	"HONEY_BADGER",
 	"SKS",

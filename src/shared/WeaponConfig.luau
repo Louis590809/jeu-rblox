@@ -2,6 +2,7 @@
 
 export type WeaponId =
 	"M4A1"
+	| "AK47"
 	| "HK33"
 	| "HONEY_BADGER"
 	| "SKS"
@@ -45,6 +46,7 @@ export type AttachmentDefinition = {
 	Slot: AttachmentSlot,
 	DisplayName: string,
 	Description: string,
+	UnlockKills: number?,
 	HideIronSights: boolean?,
 	SightOffsetAdjust: Vector3?,
 	AdsFOV: number?,
@@ -172,7 +174,7 @@ export type AmmoSyncPayload = {
 local Weapons: { [WeaponId]: WeaponStats } = {
 	M4A1 = {
 		Id = "M4A1",
-		DisplayName = "M4A1 Tactical",
+		DisplayName = "M4A1 Carbine",
 		Category = "AssaultRifle",
 		CategoryLabel = "Fusil d'assaut",
 		SlotType = "Primary",
@@ -196,16 +198,16 @@ local Weapons: { [WeaponId]: WeaponStats } = {
 		AdsMoveSpeed = 10.5,
 		HasScope = false,
 		ScopeZoomFOV = 54,
-		SightEyeDistance = 0.68,
-		SightAlignOffset = Vector3.new(0, 0.252, 0.02),
-		MuzzleOffset = Vector3.new(0, 0.06, -1.25),
-		GripHandOffset = Vector3.new(0, -0.18, 0.30),
-		ForendHandOffset = Vector3.new(0, -0.02, -0.52),
+		SightEyeDistance = 0.56,
+		SightAlignOffset = Vector3.new(0, 0.245, 0.12),
+		MuzzleOffset = Vector3.new(0, 0.055, -1.17),
+		GripHandOffset = Vector3.new(0, -0.20, 0.26),
+		ForendHandOffset = Vector3.new(0, -0.02, -0.42),
 		AttachmentMounts = {
-			Optic = { Offset = CFrame.new(0, 0.175, -0.05), Scale = 1.0 },
-			Muzzle = { Offset = CFrame.new(0, 0.06, -1.25), Scale = 0.9 },
-			Underbarrel = { Offset = CFrame.new(0, -0.04, -0.58), Scale = 1.0 },
-			Magazine = { Offset = CFrame.new(0, -0.18, -0.09), Scale = 1.0 },
+			Optic = { Offset = CFrame.new(0, 0.155, -0.02), Scale = 1.0 },
+			Muzzle = { Offset = CFrame.new(0, 0.055, -1.17), Scale = 0.9 },
+			Underbarrel = { Offset = CFrame.new(0, -0.04, -0.48), Scale = 1.0 },
+			Magazine = { Offset = CFrame.new(0, -0.18, -0.04), Scale = 1.0 },
 		},
 		SupportedAttachments = {
 			Optic = { "RED_DOT", "HOLO_SIGHT", "ACOG_4X" },
@@ -228,9 +230,72 @@ local Weapons: { [WeaponId]: WeaponStats } = {
 			MaxDeg = 5.2,
 			DecayPerSec = 9.5,
 		},
-		ViewmodelColor = Color3.fromRGB(64, 68, 76),
-		AccentColor = Color3.fromRGB(44, 46, 52),
+		ViewmodelColor = Color3.fromRGB(62, 66, 74),
+		AccentColor = Color3.fromRGB(36, 38, 44),
 		ViewmodelSize = Vector3.new(0.24, 0.28, 2.15),
+	},
+
+	AK47 = {
+		Id = "AK47",
+		DisplayName = "AK-47 Classique",
+		Category = "AssaultRifle",
+		CategoryLabel = "Fusil d'assaut",
+		SlotType = "Primary",
+		ModelStyle = "AR_AK47",
+		FireMode = "Auto",
+		Pellets = 1,
+		Damage = 34,
+		HeadshotMultiplier = 1.55,
+		FireRateRPM = 620,
+		Range = 460,
+		MagazineSize = 30,
+		MaxReserveAmmo = 120,
+		ReloadTime = 2.25,
+		EquipTime = 0.30,
+		BaseFOV = 75,
+		AdsFOV = 54,
+		AdsSpeed = 14.5,
+		AdsSensitivityMultiplier = 0.65,
+		WalkSpeed = 14.6,
+		SprintSpeed = 22.5,
+		AdsMoveSpeed = 10.0,
+		HasScope = false,
+		ScopeZoomFOV = 54,
+		SightEyeDistance = 0.56,
+		SightAlignOffset = Vector3.new(0, 0.240, 0.10),
+		MuzzleOffset = Vector3.new(0, 0.06, -1.22),
+		GripHandOffset = Vector3.new(0, -0.22, 0.30),
+		ForendHandOffset = Vector3.new(0, 0.02, -0.42),
+		AttachmentMounts = {
+			Optic = { Offset = CFrame.new(0, 0.172, 0.05), Scale = 1.0 },
+			Muzzle = { Offset = CFrame.new(0, 0.06, -1.22), Scale = 0.92 },
+			Underbarrel = { Offset = CFrame.new(0, -0.01, -0.45), Scale = 1.0 },
+			Magazine = { Offset = CFrame.new(0, -0.20, -0.10), Scale = 1.0 },
+		},
+		SupportedAttachments = {
+			Optic = { "RED_DOT", "HOLO_SIGHT", "ACOG_4X" },
+			Muzzle = { "SUPPRESSOR", "COMPENSATOR" },
+			Underbarrel = { "VERTICAL_GRIP" },
+			Magazine = { "EXTENDED_MAG" },
+		},
+		Recoil = {
+			VerticalMin = 1.15,
+			VerticalMax = 1.65,
+			HorizontalMax = 0.52,
+			AdsMultiplier = 0.66,
+			RecoverySpeed = 13,
+		},
+		Spread = {
+			BaseDeg = 2.5,
+			AdsDeg = 0.18,
+			MovePenaltyDeg = 1.8,
+			PerShotDeg = 0.34,
+			MaxDeg = 5.8,
+			DecayPerSec = 9.0,
+		},
+		ViewmodelColor = Color3.fromRGB(54, 58, 64),
+		AccentColor = Color3.fromRGB(128, 76, 40),
+		ViewmodelSize = Vector3.new(0.24, 0.30, 2.25),
 	},
 
 	HK33 = {
@@ -508,16 +573,16 @@ local Weapons: { [WeaponId]: WeaponStats } = {
 		AdsMoveSpeed = 13.0,
 		HasScope = false,
 		ScopeZoomFOV = 58,
-		SightEyeDistance = 0.74,
-		SightAlignOffset = Vector3.new(0, 0.168, 0.02),
-		MuzzleOffset = Vector3.new(0, 0.10, -0.95),
-		GripHandOffset = Vector3.new(0, -0.18, 0.18),
-		ForendHandOffset = Vector3.new(0, 0.04, -0.46),
+		SightEyeDistance = 0.66,
+		SightAlignOffset = Vector3.new(0, 0.168, 0.16),
+		MuzzleOffset = Vector3.new(0, 0.095, -0.95),
+		GripHandOffset = Vector3.new(0, -0.17, 0.22),
+		ForendHandOffset = Vector3.new(0, 0.04, -0.45),
 		AttachmentMounts = {
-			Optic = { Offset = CFrame.new(0, 0.16, 0.08), Scale = 0.9 },
-			Muzzle = { Offset = CFrame.new(0, 0.10, -0.95), Scale = 0.85 },
+			Optic = { Offset = CFrame.new(0, 0.165, 0.08), Scale = 0.9 },
+			Muzzle = { Offset = CFrame.new(0, 0.095, -0.95), Scale = 0.85 },
 			Underbarrel = { Offset = CFrame.new(0, 0.02, -0.48), Scale = 0.9 },
-			Magazine = { Offset = CFrame.new(-0.16, 0.02, -0.18), Scale = 1.0 },
+			Magazine = { Offset = CFrame.new(-0.18, 0.04, -0.18), Scale = 1.0 },
 		},
 		SupportedAttachments = {
 			Optic = { "RED_DOT", "HOLO_SIGHT" },
@@ -787,6 +852,7 @@ local Attachments: { [string]: AttachmentDefinition } = {
 		Slot = "Optic",
 		DisplayName = "Viseur Point Rouge",
 		Description = "Optique réflexe claire pour acquisition rapide à courte/moyenne portée.",
+		UnlockKills = 6,
 		HideIronSights = true,
 		SightOffsetAdjust = Vector3.new(0, 0.055, 0),
 		AdsFOV = 56,
@@ -797,6 +863,7 @@ local Attachments: { [string]: AttachmentDefinition } = {
 		Slot = "Optic",
 		DisplayName = "Viseur Holographique",
 		Description = "Cadre tactique large avec réticule lumineux de précision.",
+		UnlockKills = 18,
 		HideIronSights = true,
 		SightOffsetAdjust = Vector3.new(0, 0.062, 0),
 		AdsFOV = 52,
@@ -807,6 +874,7 @@ local Attachments: { [string]: AttachmentDefinition } = {
 		Slot = "Optic",
 		DisplayName = "Lunette Tactique 4x",
 		Description = "Grossissement optique moyen-longue portée.",
+		UnlockKills = 28,
 		HideIronSights = true,
 		SightOffsetAdjust = Vector3.new(0, 0.068, 0),
 		HasScope = true,
@@ -819,6 +887,7 @@ local Attachments: { [string]: AttachmentDefinition } = {
 		Slot = "Muzzle",
 		DisplayName = "Silencieux Tactique",
 		Description = "Réduit le recul vertical et stabilise la dispersion.",
+		UnlockKills = 22,
 		StatModifiers = { RecoilMult = 0.84, SpreadMult = 0.88, RangeMult = 0.94 },
 	},
 	COMPENSATOR = {
@@ -826,6 +895,7 @@ local Attachments: { [string]: AttachmentDefinition } = {
 		Slot = "Muzzle",
 		DisplayName = "Compensateur",
 		Description = "Atténue fortement le recul horizontal et vertical.",
+		UnlockKills = 3,
 		StatModifiers = { RecoilMult = 0.78 },
 	},
 	VERTICAL_GRIP = {
@@ -833,6 +903,7 @@ local Attachments: { [string]: AttachmentDefinition } = {
 		Slot = "Underbarrel",
 		DisplayName = "Poignée Verticale",
 		Description = "Améliore le contrôle en rafale et le tir en mouvement.",
+		UnlockKills = 10,
 		StatModifiers = { RecoilMult = 0.85, SpreadMult = 0.86 },
 	},
 	EXTENDED_MAG = {
@@ -840,6 +911,7 @@ local Attachments: { [string]: AttachmentDefinition } = {
 		Slot = "Magazine",
 		DisplayName = "Chargeur Grande Capacité",
 		Description = "Augmente la capacité du chargeur.",
+		UnlockKills = 14,
 		StatModifiers = { MagazineBonus = 10, AdsSpeedMult = 0.94 },
 	},
 }
@@ -898,6 +970,7 @@ local Grenades: { [GrenadeId]: GrenadeStats } = {
 
 local PrimaryCatalog: { WeaponId } = {
 	"M4A1",
+	"AK47",
 	"HK33",
 	"HONEY_BADGER",
 	"SKS",
@@ -1047,6 +1120,31 @@ function WeaponConfig.GetAttachmentById(attachmentId: string?): AttachmentDefini
 		return nil
 	end
 	return Attachments[attachmentId]
+end
+
+function WeaponConfig.GetAttachmentUnlockKills(attachmentId: string): number
+	local def = Attachments[attachmentId]
+	if def ~= nil and def.UnlockKills ~= nil then
+		return def.UnlockKills
+	end
+	return 0
+end
+
+function WeaponConfig.IsAttachmentUnlocked(weaponKills: number, attachmentId: string): boolean
+	return weaponKills >= WeaponConfig.GetAttachmentUnlockKills(attachmentId)
+end
+
+function WeaponConfig.IsAttachmentSupported(weaponId: string, attachmentId: string): boolean
+	local stats = Weapons[weaponId :: WeaponId]
+	local def = Attachments[attachmentId]
+	if stats == nil or def == nil or stats.SupportedAttachments == nil then
+		return false
+	end
+	local list = (stats.SupportedAttachments :: { [string]: { string }? })[def.Slot]
+	if list == nil then
+		return false
+	end
+	return table.find(list, attachmentId) ~= nil
 end
 
 function WeaponConfig.ResolveEffectiveStats(baseStats: WeaponStats, equipped: WeaponAttachments?): WeaponStats

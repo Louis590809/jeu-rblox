@@ -57,6 +57,9 @@
         "BuySkinRequest": {
           "$className": "RemoteEvent"
         },
+        "EquipAttachmentRequest": {
+          "$className": "RemoteEvent"
+        },
         "TastyCroustyUpdate": {
           "$className": "RemoteEvent"
         }

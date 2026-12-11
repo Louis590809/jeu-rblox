@@ -53,6 +53,7 @@ local selectLoadoutRemote = remotesFolder:WaitForChild("SelectLoadout") :: Remot
 local progressionRemote = remotesFolder:WaitForChild("ProgressionUpdate") :: RemoteEvent
 local zombiePointsRemote = remotesFolder:WaitForChild("ZombiePointsUpdate") :: RemoteEvent
 local buySkinRemote = remotesFolder:WaitForChild("BuySkinRequest") :: RemoteEvent
+local equipAttachmentRemote = remotesFolder:WaitForChild("EquipAttachmentRequest") :: RemoteEvent
 local selectTeamRemote = remotesFolder:WaitForChild("SelectTeamRequest") :: RemoteEvent
 local lobbyTeamsRemote = remotesFolder:WaitForChild("LobbyTeamCountsUpdate") :: RemoteEvent
 local teamSwitchFeedbackRemote = remotesFolder:WaitForChild("TeamSwitchFeedback") :: RemoteEvent
@@ -85,6 +86,7 @@ local selectedLoadout: LoadoutPayload = {
 	GrenadeId = WeaponConfig.DefaultLoadout.GrenadeId,
 }
 local selectedArsenalCategory = "AssaultRifle"
+local selectedCustomizeMode: "Skins" | "Attachments" = "Skins"
 local previewedWeaponId: WeaponConfig.WeaponId? = WeaponConfig.DefaultLoadout.PrimaryId
 local previewedGrenadeId: WeaponConfig.GrenadeId? = nil
 local isArsenalOpen = false
@@ -108,6 +110,7 @@ local currentProfile: ProgressionProfile = {
 	FlokoCoins = ProgressionConfig.CoinRewards.StartingCoins,
 	OwnedSkins = { DEFAULT = true },
 	EquippedSkins = {},
+	EquippedAttachments = {},
 	TotalKills = 0,
 	TotalDeaths = 0,
 	TotalHeadshots = 0,
@@ -143,6 +146,13 @@ end
 local function getEquippedSkinForWeapon(weaponId: WeaponConfig.WeaponId): WeaponConfig.WeaponSkinId
 	local raw = currentProfile.EquippedSkins[weaponId]
 	return WeaponConfig.GetSkinById(raw).Id
+end
+
+local function getEquippedAttachmentsForWeapon(weaponId: WeaponConfig.WeaponId): WeaponConfig.WeaponAttachments?
+	if currentProfile.EquippedAttachments == nil then
+		return nil
+	end
+	return currentProfile.EquippedAttachments[weaponId] :: WeaponConfig.WeaponAttachments?
 end
 
 -- ============================================================
@@ -766,19 +776,63 @@ previewStatsBox.BackgroundTransparency = 1
 previewStatsBox.Parent = previewCard.Face
 
 local skinSecLbl = FlockoTheme.MakeLabel(previewCard.Face, "SKINS", Fonts.Bold, 11, Colors.InkMuted)
-skinSecLbl.Position = UDim2.fromOffset(14, 228)
-skinSecLbl.Size = UDim2.new(1, -28, 0, 16)
+skinSecLbl.Position = UDim2.fromOffset(14, 224)
+skinSecLbl.Size = UDim2.new(0.42, 0, 0, 18)
+
+local modeToggleBar = Instance.new("Frame")
+modeToggleBar.AnchorPoint = Vector2.new(1, 0)
+modeToggleBar.Position = UDim2.new(1, -12, 0, 222)
+modeToggleBar.Size = UDim2.fromOffset(168, 22)
+modeToggleBar.BackgroundTransparency = 1
+modeToggleBar.Parent = previewCard.Face
+
+local skinsModeBtn = Instance.new("TextButton")
+skinsModeBtn.Position = UDim2.fromOffset(0, 0)
+skinsModeBtn.Size = UDim2.fromOffset(66, 22)
+skinsModeBtn.Font = Fonts.Bold
+skinsModeBtn.TextSize = 10
+skinsModeBtn.Text = "SKINS"
+skinsModeBtn.Parent = modeToggleBar
+local skinsModeSt = FlockoTheme.StyleButton(skinsModeBtn, "Neutral", 6, 2)
+skinsModeSt.SetActive(true)
+
+local attModeBtn = Instance.new("TextButton")
+attModeBtn.Position = UDim2.fromOffset(72, 0)
+attModeBtn.Size = UDim2.fromOffset(96, 22)
+attModeBtn.Font = Fonts.Bold
+attModeBtn.TextSize = 10
+attModeBtn.Text = "ÉQUIPEMENTS"
+attModeBtn.Parent = modeToggleBar
+local attModeSt = FlockoTheme.StyleButton(attModeBtn, "Neutral", 6, 2)
 
 local skinGrid = Instance.new("Frame")
-skinGrid.Position = UDim2.fromOffset(12, 246)
-skinGrid.Size = UDim2.new(1, -24, 0, 106)
+skinGrid.Position = UDim2.fromOffset(12, 248)
+skinGrid.Size = UDim2.new(1, -24, 0, 104)
 skinGrid.BackgroundTransparency = 1
 skinGrid.Parent = previewCard.Face
 
 local skinGridLayout = Instance.new("UIGridLayout")
 skinGridLayout.CellSize = UDim2.fromOffset(144, 31)
-skinGridLayout.CellPadding = UDim2.fromOffset(8, 5)
+skinGridLayout.CellPadding = UDim2.fromOffset(8, 4)
 skinGridLayout.Parent = skinGrid
+
+local attachGrid = Instance.new("ScrollingFrame")
+attachGrid.Position = UDim2.fromOffset(12, 248)
+attachGrid.Size = UDim2.new(1, -24, 0, 104)
+attachGrid.BackgroundTransparency = 1
+attachGrid.BorderSizePixel = 0
+attachGrid.ScrollBarThickness = 4
+attachGrid.ScrollBarImageColor3 = Colors.BorderDark
+attachGrid.CanvasSize = UDim2.new(0, 0, 0, 0)
+attachGrid.AutomaticCanvasSize = Enum.AutomaticSize.Y
+attachGrid.Visible = false
+attachGrid.Parent = previewCard.Face
+
+local attachGridLayout = Instance.new("UIGridLayout")
+attachGridLayout.CellSize = UDim2.fromOffset(141, 33)
+attachGridLayout.CellPadding = UDim2.fromOffset(6, 4)
+attachGridLayout.SortOrder = Enum.SortOrder.LayoutOrder
+attachGridLayout.Parent = attachGrid
 
 local previewEquipBtn = Instance.new("TextButton")
 previewEquipBtn.Name = "PreviewEquipButton"
@@ -828,14 +882,16 @@ local function updateLoadoutSummaries(): ()
 	local pSkin = getEquippedSkinForWeapon(selectedLoadout.PrimaryId)
 	local sSkin = getEquippedSkinForWeapon(selectedLoadout.SecondaryId)
 	local mSkin = getEquippedSkinForWeapon(selectedLoadout.MeleeId)
+	local pAtt = getEquippedAttachmentsForWeapon(selectedLoadout.PrimaryId)
+	local sAtt = getEquippedAttachmentsForWeapon(selectedLoadout.SecondaryId)
 
 	primaryThumb.NameLbl.Text = upperFR(pStats.DisplayName)
 	primaryThumb.SkinLbl.Text = upperFR(WeaponConfig.GetSkinById(pSkin).DisplayName)
-	WeaponViewport.ShowWeapon(primaryThumb.Viewport, selectedLoadout.PrimaryId, pSkin)
+	WeaponViewport.ShowWeapon(primaryThumb.Viewport, selectedLoadout.PrimaryId, pSkin, pAtt)
 
 	secondaryThumb.NameLbl.Text = upperFR(sStats.DisplayName)
 	secondaryThumb.SkinLbl.Text = upperFR(WeaponConfig.GetSkinById(sSkin).DisplayName)
-	WeaponViewport.ShowWeapon(secondaryThumb.Viewport, selectedLoadout.SecondaryId, sSkin)
+	WeaponViewport.ShowWeapon(secondaryThumb.Viewport, selectedLoadout.SecondaryId, sSkin, sAtt)
 
 	meleeThumb.NameLbl.Text = upperFR(mStats.DisplayName)
 	meleeThumb.SkinLbl.Text = upperFR(WeaponConfig.GetSkinById(mSkin).DisplayName)
@@ -846,7 +902,7 @@ local function updateLoadoutSummaries(): ()
 	WeaponViewport.ShowGrenade(grenadeThumb.Viewport, selectedLoadout.GrenadeId)
 
 	arsenalCoinsLabel.Text = string.format("%d FC", currentProfile.FlokoCoins)
-	LobbyScene.SetEquippedWeapon(selectedLoadout.PrimaryId, pSkin)
+	LobbyScene.SetEquippedWeapon(selectedLoadout.PrimaryId, pSkin, pAtt)
 end
 
 previewEquipBtn.MouseButton1Click:Connect(function()
@@ -890,6 +946,11 @@ renderPreviewAndSkins = function(): ()
 			child:Destroy()
 		end
 	end
+	for _, child in attachGrid:GetChildren() do
+		if child:IsA("TextButton") or child:IsA("TextLabel") then
+			child:Destroy()
+		end
+	end
 	for _, child in previewStatsBox:GetChildren() do
 		child:Destroy()
 	end
@@ -897,6 +958,9 @@ renderPreviewAndSkins = function(): ()
 	arsenalCoinsLabel.Text = string.format("%d FC", currentProfile.FlokoCoins)
 
 	if previewedGrenadeId ~= nil then
+		modeToggleBar.Visible = false
+		skinGrid.Visible = false
+		attachGrid.Visible = false
 		local gStats = WeaponConfig.Grenades[previewedGrenadeId]
 		local isUnlocked = ProgressionConfig.IsItemUnlocked(currentProfile.Level, previewedGrenadeId)
 		local isEquipped = (selectedLoadout.GrenadeId == previewedGrenadeId)
@@ -921,9 +985,13 @@ renderPreviewAndSkins = function(): ()
 		return
 	end
 
+	modeToggleBar.Visible = true
 	local wId = previewedWeaponId or selectedLoadout.PrimaryId
 	local wStats = WeaponConfig.Weapons[wId]
 	local activeSkinId = getEquippedSkinForWeapon(wId)
+	local activeAtts = getEquippedAttachmentsForWeapon(wId)
+	local effStats = WeaponConfig.ResolveEffectiveStats(wStats, activeAtts)
+	local wKills = currentProfile.WeaponKills[wId] or 0
 	local isUnlocked = ProgressionConfig.IsItemUnlocked(currentProfile.Level, wId)
 	local reqLevel = ProgressionConfig.GetUnlockLevel(wId)
 	local isEquipped = (
@@ -933,18 +1001,17 @@ renderPreviewAndSkins = function(): ()
 	)
 
 	previewTitleLbl.Text = upperFR(wStats.DisplayName)
-	skinSecLbl.Text = "SKINS  •  " .. upperFR(wStats.Id)
-	WeaponViewport.ShowWeapon(mainPreviewHandle, wId, activeSkinId)
+	WeaponViewport.ShowWeapon(mainPreviewHandle, wId, activeSkinId, activeAtts)
 
-	local dmgRatio = math.clamp((wStats.Damage * wStats.Pellets) / 110, 0.15, 1)
-	local rpmRatio = math.clamp(wStats.FireRateRPM / 1120, 0.1, 1)
-	local rangeRatio = math.clamp(wStats.Range / 600, 0.12, 1)
+	local dmgRatio = math.clamp((effStats.Damage * effStats.Pellets) / 110, 0.15, 1)
+	local rpmRatio = math.clamp(effStats.FireRateRPM / 1120, 0.1, 1)
+	local rangeRatio = math.clamp(effStats.Range / 600, 0.12, 1)
 	makeStatBar(previewStatsBox, "DÉGÂTS", dmgRatio, 0, 4, 84)
 	makeStatBar(previewStatsBox, "CADENCE", rpmRatio, 152, 4, 84)
 	makeStatBar(previewStatsBox, "PORTÉE", rangeRatio, 0, 28, 84)
-	local extraVal = if wStats.Category == "Melee"
-		then string.format("VIT. %.0f", wStats.SprintSpeed)
-		else string.format("CHARG. %d", wStats.MagazineSize)
+	local extraVal = if effStats.Category == "Melee"
+		then string.format("VIT. %.0f", effStats.SprintSpeed)
+		else string.format("CHARG. %d", effStats.MagazineSize)
 	local extraLbl = FlockoTheme.MakeLabel(previewStatsBox, extraVal, Fonts.Bold, 11, Colors.Ink)
 	extraLbl.Position = UDim2.fromOffset(152, 26)
 	extraLbl.Size = UDim2.fromOffset(140, 16)
@@ -959,6 +1026,88 @@ renderPreviewAndSkins = function(): ()
 		previewEquipStyle.SetColors(Colors.Accent, Colors.AccentBright, Colors.AccentDark)
 		FlockoTheme.SetButtonLabelText(previewEquipBtn, "ÉQUIPER", Colors.Ink)
 	end
+
+	skinsModeSt.SetActive(selectedCustomizeMode == "Skins")
+	attModeSt.SetActive(selectedCustomizeMode == "Attachments")
+
+	if selectedCustomizeMode == "Attachments" then
+		skinGrid.Visible = false
+		attachGrid.Visible = true
+		skinSecLbl.Text = string.format("ÉQUIPEMENTS • %d KILLS", wKills)
+
+		local slotLabels: { [string]: string } = {
+			Optic = "OPTIQUE",
+			Muzzle = "CANON",
+			Underbarrel = "POIGNÉE",
+			Magazine = "CHARG.",
+		}
+		local orderCount = 0
+		for _, attId in WeaponConfig.AttachmentCatalog do
+			if WeaponConfig.IsAttachmentSupported(wId, attId) then
+				orderCount += 1
+				local def = WeaponConfig.GetAttachmentById(attId)
+				if def ~= nil then
+					local reqKills = WeaponConfig.GetAttachmentUnlockKills(attId)
+					local isAttUnlocked = WeaponConfig.IsAttachmentUnlocked(wKills, attId)
+					local currentSlotVal = if activeAtts ~= nil then (activeAtts :: { [string]: string? })[def.Slot] else nil
+					local isAttEquipped = (currentSlotVal == attId)
+
+					local btn = Instance.new("TextButton")
+					btn.Text = ""
+					btn.LayoutOrder = orderCount
+					btn.Parent = attachGrid
+					local st = FlockoTheme.StyleButton(btn, "Neutral", 8, 3)
+					st.SetActive(isAttEquipped)
+
+					local tagTxt = slotLabels[def.Slot] or upperFR(def.Slot)
+					local shortName = upperFR(def.DisplayName)
+						:gsub("VISEUR ", "")
+						:gsub("LUNETTE ", "")
+						:gsub("TACTIQUE ", "")
+						:gsub("CHARGEUR ", "CHARG. ")
+					local titleLbl = FlockoTheme.MakeLabel(st.Face, shortName, Fonts.Bold, 9.5, Colors.Ink)
+					titleLbl.Position = UDim2.fromOffset(6, 2)
+					titleLbl.Size = UDim2.new(1, -12, 0, 13)
+					titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+					titleLbl.ZIndex = st.Face.ZIndex + 1
+
+					local stStr = if isAttEquipped
+						then tagTxt .. " • ACTIF ✓"
+						elseif isAttUnlocked then tagTxt .. " • DÉBLOQUÉ"
+						else string.format("%s • %d/%d KILLS", tagTxt, wKills, reqKills)
+					local stCol = if isAttEquipped
+						then Colors.PlayGreenDark
+						elseif isAttUnlocked then Colors.AccentOrangeDark
+						else Colors.DangerDark
+					local subLbl = FlockoTheme.MakeLabel(st.Face, stStr, Fonts.Bold, 8.5, stCol)
+					subLbl.Position = UDim2.fromOffset(6, 16)
+					subLbl.Size = UDim2.new(1, -12, 0, 12)
+					subLbl.TextTruncate = Enum.TextTruncate.AtEnd
+					subLbl.ZIndex = st.Face.ZIndex + 1
+
+					btn.MouseButton1Click:Connect(function()
+						if not isAttUnlocked then
+							AudioManager.Play2D("Equip")
+							return
+						end
+						AudioManager.Play2D("WallBuy")
+						local nextAttId: string = if isAttEquipped then "" else attId
+						equipAttachmentRemote:FireServer(wId, def.Slot, nextAttId)
+					end)
+				end
+			end
+		end
+
+		if orderCount == 0 then
+			local emptyLbl = FlockoTheme.MakeLabel(attachGrid, "AUCUN ÉQUIPEMENT COMPATIBLE", Fonts.Bold, 11, Colors.InkMuted, Enum.TextXAlignment.Center)
+			emptyLbl.Size = UDim2.fromScale(1, 0.7)
+		end
+		return
+	end
+
+	skinGrid.Visible = true
+	attachGrid.Visible = false
+	skinSecLbl.Text = "SKINS  •  " .. upperFR(wStats.Id)
 
 	for _, skinId in WeaponConfig.SkinCatalog do
 		local skin = WeaponConfig.Skins[skinId]
@@ -1182,7 +1331,7 @@ renderArsenalItems = function(): ()
 			FlockoTheme.AddCorner(vpBox, 9)
 
 			local vp = WeaponViewport.Create(vpBox, "GridWeapVP_" .. wId, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1))
-			WeaponViewport.ShowWeapon(vp, wId, getEquippedSkinForWeapon(wId))
+			WeaponViewport.ShowWeapon(vp, wId, getEquippedSkinForWeapon(wId), getEquippedAttachmentsForWeapon(wId))
 
 			-- Badge cadenas jaune si verrouillé (façon image 08)
 			if not isUnlocked then
@@ -1329,7 +1478,28 @@ end)
 updateLoadoutSummaries()
 renderPreviewAndSkins()
 
-LobbyScene.SetActive(true, selectedLoadout.PrimaryId, getEquippedSkinForWeapon(selectedLoadout.PrimaryId))
+skinsModeBtn.MouseButton1Click:Connect(function()
+	if selectedCustomizeMode ~= "Skins" then
+		selectedCustomizeMode = "Skins"
+		AudioManager.Play2D("Equip")
+		renderPreviewAndSkins()
+	end
+end)
+
+attModeBtn.MouseButton1Click:Connect(function()
+	if selectedCustomizeMode ~= "Attachments" then
+		selectedCustomizeMode = "Attachments"
+		AudioManager.Play2D("Equip")
+		renderPreviewAndSkins()
+	end
+end)
+
+LobbyScene.SetActive(
+	true,
+	selectedLoadout.PrimaryId,
+	getEquippedSkinForWeapon(selectedLoadout.PrimaryId),
+	getEquippedAttachmentsForWeapon(selectedLoadout.PrimaryId)
+)
 
 -- ============================================================
 -- 2. COMPTE À REBOURS LUMINEUX (COUNTDOWN & INTERMISSION)
@@ -2295,7 +2465,8 @@ local function updateVisibilityAndHUD(state: MatchStatePayload): ()
 	LobbyScene.SetActive(
 		inLobby or phase == "MatchEnd",
 		selectedLoadout.PrimaryId,
-		getEquippedSkinForWeapon(selectedLoadout.PrimaryId)
+		getEquippedSkinForWeapon(selectedLoadout.PrimaryId),
+		getEquippedAttachmentsForWeapon(selectedLoadout.PrimaryId)
 	)
 
 	if inLobby then
@@ -2461,10 +2632,20 @@ progressionRemote.OnClientEvent:Connect(function(rawPayload: unknown)
 	for wId, sId in currentProfile.EquippedSkins do
 		snap.EquippedSkins[wId] = WeaponConfig.GetSkinById(sId).Id
 	end
+	table.clear(snap.EquippedAttachments)
+	if currentProfile.EquippedAttachments ~= nil then
+		for wId, slots in currentProfile.EquippedAttachments do
+			snap.EquippedAttachments[wId] = table.clone(slots)
+		end
+	end
 	FPSState.Notify()
 
 	refreshProfilePill()
-	LobbyScene.SetEquippedWeapon(selectedLoadout.PrimaryId, getEquippedSkinForWeapon(selectedLoadout.PrimaryId))
+	LobbyScene.SetEquippedWeapon(
+		selectedLoadout.PrimaryId,
+		getEquippedSkinForWeapon(selectedLoadout.PrimaryId),
+		getEquippedAttachmentsForWeapon(selectedLoadout.PrimaryId)
+	)
 	if isArsenalOpen then
 		updateLoadoutSummaries()
 		renderPreviewAndSkins()

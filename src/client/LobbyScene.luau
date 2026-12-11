@@ -26,7 +26,20 @@ local isActive = false
 local animClock = 0
 local currentWeaponId: WeaponConfig.WeaponId? = nil
 local currentSkinId: string? = nil
+local currentAttachSig: string = ""
 local weaponRenderToken = 0
+
+local function makeAttachSignature(attachments: WeaponConfig.WeaponAttachments?): string
+	if attachments == nil then
+		return ""
+	end
+	return table.concat({
+		attachments.Optic or "",
+		attachments.Muzzle or "",
+		attachments.Underbarrel or "",
+		attachments.Magazine or "",
+	}, "|")
+end
 
 local function makePart(
 	parent: Instance,
@@ -261,15 +274,27 @@ local function enablePostFX(enabled: boolean): ()
 	end
 end
 
-function LobbyScene.SetEquippedWeapon(weaponId: WeaponConfig.WeaponId, skinId: string?): ()
+function LobbyScene.SetEquippedWeapon(
+	weaponId: WeaponConfig.WeaponId,
+	skinId: string?,
+	attachments: WeaponConfig.WeaponAttachments?
+): ()
 	local resolvedSkin = skinId or "DEFAULT"
-	if currentWeaponId == weaponId and currentSkinId == resolvedSkin and weaponRig ~= nil and weaponRig.IsMeshReady then
+	local attachSig = makeAttachSignature(attachments)
+	if
+		currentWeaponId == weaponId
+		and currentSkinId == resolvedSkin
+		and currentAttachSig == attachSig
+		and weaponRig ~= nil
+		and weaponRig.IsMeshReady
+	then
 		return
 	end
 	weaponRenderToken += 1
 	local capturedToken = weaponRenderToken
 	currentWeaponId = weaponId
 	currentSkinId = resolvedSkin
+	currentAttachSig = attachSig
 
 	if weaponRig ~= nil then
 		weaponRig.Container:Destroy()
@@ -284,7 +309,7 @@ function LobbyScene.SetEquippedWeapon(weaponId: WeaponConfig.WeaponId, skinId: s
 		return
 	end
 
-	local built = WeaponModelBuilder.Build(stats, false, resolvedSkin)
+	local built = WeaponModelBuilder.Build(stats, false, resolvedSkin, attachments)
 	WeaponModelBuilder.ApplyTransform(built, weaponAnchorCF, 0, 0)
 	built.Container.Parent = stageFolder
 	weaponRig = built
@@ -295,7 +320,7 @@ function LobbyScene.SetEquippedWeapon(weaponId: WeaponConfig.WeaponId, skinId: s
 			local deadline = os.clock() + 30.0
 			while os.clock() < deadline and weaponRenderToken == capturedToken and isActive do
 				if WeaponModelBuilder.IsModelReady(weaponId) then
-					LobbyScene.SetEquippedWeapon(weaponId, resolvedSkin)
+					LobbyScene.SetEquippedWeapon(weaponId, resolvedSkin, attachments)
 					return
 				end
 				if WeaponModelBuilder.IsModelFailed(weaponId) then
@@ -307,10 +332,15 @@ function LobbyScene.SetEquippedWeapon(weaponId: WeaponConfig.WeaponId, skinId: s
 	end
 end
 
-function LobbyScene.SetActive(active: boolean, weaponId: WeaponConfig.WeaponId?, skinId: string?): ()
+function LobbyScene.SetActive(
+	active: boolean,
+	weaponId: WeaponConfig.WeaponId?,
+	skinId: string?,
+	attachments: WeaponConfig.WeaponAttachments?
+): ()
 	if active == isActive then
 		if active and weaponId ~= nil then
-			LobbyScene.SetEquippedWeapon(weaponId, skinId)
+			LobbyScene.SetEquippedWeapon(weaponId, skinId, attachments)
 		end
 		return
 	end
@@ -320,7 +350,7 @@ function LobbyScene.SetActive(active: boolean, weaponId: WeaponConfig.WeaponId?,
 		buildStage()
 		enablePostFX(true)
 		if weaponId ~= nil then
-			LobbyScene.SetEquippedWeapon(weaponId, skinId)
+			LobbyScene.SetEquippedWeapon(weaponId, skinId, attachments)
 		end
 	else
 		enablePostFX(false)
@@ -334,6 +364,7 @@ function LobbyScene.SetActive(active: boolean, weaponId: WeaponConfig.WeaponId?,
 		end
 		currentWeaponId = nil
 		currentSkinId = nil
+		currentAttachSig = ""
 	end
 end
 

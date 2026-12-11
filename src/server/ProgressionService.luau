@@ -17,6 +17,7 @@ type StoredRecord = {
 	FlokoCoins: number,
 	OwnedSkins: { [string]: boolean },
 	EquippedSkins: { [string]: string },
+	EquippedAttachments: { [string]: { [string]: string } },
 	TotalKills: number,
 	TotalDeaths: number,
 	TotalHeadshots: number,
@@ -59,10 +60,27 @@ end)()
 
 local progressionUpdateRemote = ensureRemoteEvent(remotesFolder, "ProgressionUpdate")
 local buySkinRemote = ensureRemoteEvent(remotesFolder, "BuySkinRequest")
+local equipAttachmentRemote = ensureRemoteEvent(remotesFolder, "EquipAttachmentRequest")
 
 local recordsByPlayer: { [Player]: StoredRecord } = {}
 local matchXpByPlayer: { [Player]: number } = {}
 local dirtyPlayers: { [Player]: boolean } = {}
+local onAttachmentsChanged: ((Player) -> ())? = nil
+
+local VALID_ATTACHMENT_SLOTS: { [string]: boolean } = {
+	Optic = true,
+	Muzzle = true,
+	Underbarrel = true,
+	Magazine = true,
+}
+
+local function cloneAttachmentsMap(src: { [string]: { [string]: string } }): { [string]: { [string]: string } }
+	local out: { [string]: { [string]: string } } = {}
+	for wId, slots in src do
+		out[wId] = table.clone(slots)
+	end
+	return out
+end
 
 local function makeFreshRecord(): StoredRecord
 	return {
@@ -70,6 +88,7 @@ local function makeFreshRecord(): StoredRecord
 		FlokoCoins = ProgressionConfig.CoinRewards.StartingCoins,
 		OwnedSkins = { DEFAULT = true },
 		EquippedSkins = {},
+		EquippedAttachments = {},
 		TotalKills = 0,
 		TotalDeaths = 0,
 		TotalHeadshots = 0,
@@ -104,6 +123,24 @@ local function sanitizeLoadedData(raw: unknown): StoredRecord
 		for k, v in tbl.EquippedSkins :: { [unknown]: unknown } do
 			if typeof(k) == "string" and typeof(v) == "string" then
 				record.EquippedSkins[k] = v
+			end
+		end
+	end
+	if typeof(tbl.EquippedAttachments) == "table" then
+		for wId, rawSlots in tbl.EquippedAttachments :: { [unknown]: unknown } do
+			if typeof(wId) == "string" and typeof(rawSlots) == "table" and WeaponConfig.GetById(wId) ~= nil then
+				local cleaned: { [string]: string } = {}
+				for slotKey, attVal in rawSlots :: { [unknown]: unknown } do
+					if typeof(slotKey) == "string" and VALID_ATTACHMENT_SLOTS[slotKey] and typeof(attVal) == "string" then
+						local def = WeaponConfig.GetAttachmentById(attVal)
+						if def ~= nil and def.Slot == slotKey and WeaponConfig.IsAttachmentSupported(wId, attVal) then
+							cleaned[slotKey] = attVal
+						end
+					end
+				end
+				if next(cleaned) ~= nil then
+					record.EquippedAttachments[wId] = cleaned
+				end
 			end
 		end
 	end
@@ -145,6 +182,7 @@ local function buildProfile(record: StoredRecord): ProgressionProfile
 		FlokoCoins = record.FlokoCoins,
 		OwnedSkins = table.clone(record.OwnedSkins),
 		EquippedSkins = table.clone(record.EquippedSkins),
+		EquippedAttachments = cloneAttachmentsMap(record.EquippedAttachments),
 		TotalKills = record.TotalKills,
 		TotalDeaths = record.TotalDeaths,
 		TotalHeadshots = record.TotalHeadshots,
@@ -224,6 +262,7 @@ function ProgressionService.SavePlayer(player: Player): ()
 		FlokoCoins = record.FlokoCoins,
 		OwnedSkins = table.clone(record.OwnedSkins),
 		EquippedSkins = table.clone(record.EquippedSkins),
+		EquippedAttachments = cloneAttachmentsMap(record.EquippedAttachments),
 		TotalKills = record.TotalKills,
 		TotalDeaths = record.TotalDeaths,
 		TotalHeadshots = record.TotalHeadshots,
@@ -462,6 +501,66 @@ buySkinRemote.OnServerEvent:Connect(function(player: Player, rawWeaponId: unknow
 	record.EquippedSkins[rawWeaponId] = skin.Id
 	dirtyPlayers[player] = true
 	ProgressionService.SyncPlayer(player, nil)
+end)
+
+function ProgressionService.GetEquippedAttachments(player: Player): { [string]: { [string]: string } }
+	local record = recordsByPlayer[player]
+	if record == nil then
+		return {}
+	end
+	return cloneAttachmentsMap(record.EquippedAttachments)
+end
+
+function ProgressionService.SetAttachmentsChangedHandler(handler: (Player) -> ()): ()
+	onAttachmentsChanged = handler
+end
+
+-- Équipement / retrait autoritaire d'accessoires (débloqués par kills sur l'arme)
+equipAttachmentRemote.OnServerEvent:Connect(function(player: Player, rawWeaponId: unknown, rawSlot: unknown, rawAttachmentId: unknown)
+	if typeof(rawWeaponId) ~= "string" or typeof(rawSlot) ~= "string" then
+		return
+	end
+	if not VALID_ATTACHMENT_SLOTS[rawSlot] then
+		return
+	end
+	if WeaponConfig.GetById(rawWeaponId) == nil then
+		return
+	end
+
+	local record = recordsByPlayer[player]
+	if record == nil then
+		record = makeFreshRecord()
+		recordsByPlayer[player] = record
+	end
+
+	local slots = record.EquippedAttachments[rawWeaponId]
+	if slots == nil then
+		slots = {}
+		record.EquippedAttachments[rawWeaponId] = slots
+	end
+
+	if rawAttachmentId == nil or rawAttachmentId == "" then
+		slots[rawSlot] = nil
+	elseif typeof(rawAttachmentId) == "string" then
+		local def = WeaponConfig.GetAttachmentById(rawAttachmentId)
+		if def == nil or def.Slot ~= rawSlot or not WeaponConfig.IsAttachmentSupported(rawWeaponId, rawAttachmentId) then
+			return
+		end
+		local weaponKills = record.WeaponKills[rawWeaponId] or 0
+		if not WeaponConfig.IsAttachmentUnlocked(weaponKills, rawAttachmentId) then
+			ProgressionService.SyncPlayer(player, nil)
+			return
+		end
+		slots[rawSlot] = rawAttachmentId
+	else
+		return
+	end
+
+	dirtyPlayers[player] = true
+	ProgressionService.SyncPlayer(player, nil)
+	if onAttachmentsChanged ~= nil then
+		onAttachmentsChanged(player)
+	end
 end)
 
 -- Sauvegarde automatique périodique & à la fermeture du serveur

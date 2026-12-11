@@ -224,6 +224,12 @@ local Sounds: { [string]: SoundPreset } = {
 		PlaybackSpeed = 1.18,
 		RollOffMaxDistance = 170,
 	},
+	Fire_AK47 = {
+		SoundId = "rbxasset://sounds/snap.wav",
+		Volume = 0.64,
+		PlaybackSpeed = 0.92,
+		RollOffMaxDistance = 178,
+	},
 	Fire_HK33 = {
 		SoundId = "rbxasset://sounds/snap.wav",
 		Volume = 0.56,
@@ -459,6 +465,7 @@ local GameConfig = {
 		{ WeaponId = "MAC10", Cost = 750, AmmoCost = 375 },
 		{ WeaponId = "STERLING", Cost = 1000, AmmoCost = 500 },
 		{ WeaponId = "SHOTGUN", Cost = 1200, AmmoCost = 600 },
+		{ WeaponId = "AK47", Cost = 1350, AmmoCost = 675 },
 		{ WeaponId = "HK33", Cost = 1500, AmmoCost = 750 },
 		{ WeaponId = "SKS", Cost = 1650, AmmoCost = 825 },
 		{ WeaponId = "HONEY_BADGER", Cost = 1850, AmmoCost = 925 },

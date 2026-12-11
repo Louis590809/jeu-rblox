@@ -98,6 +98,20 @@ local function getEffectiveStats(state: PlayerCombatState, weaponId: WeaponId): 
 	return WeaponConfig.ResolveEffectiveStats(baseStats, equipped)
 end
 
+local function refreshAttachmentsForPlayer(player: Player): ()
+	local state = playerStates[player]
+	if state == nil then
+		return
+	end
+	local authAttachments = ProgressionService.GetEquippedAttachments(player)
+	state.SelectedLoadout.Attachments = authAttachments
+	if MatchRegistry.Phase == "ModeSelect" or MatchRegistry.Phase == "Countdown" or player.Character == nil then
+		resetLoadoutForCharacter(player, state)
+	end
+end
+
+ProgressionService.SetAttachmentsChangedHandler(refreshAttachmentsForPlayer)
+
 local function makeAmmoForWeapon(state: PlayerCombatState, weaponId: WeaponId): WeaponAmmoState
 	local stats = getEffectiveStats(state, weaponId)
 	return {
@@ -140,6 +154,7 @@ end
 local function resetLoadoutForCharacter(player: Player, state: PlayerCombatState): ()
 	state.ReloadToken += 1
 	state.IsReloading = false
+	state.SelectedLoadout.Attachments = ProgressionService.GetEquippedAttachments(player)
 
 	local isZombies = (MatchRegistry.Mode == "ZOMBIES")
 	local secId = state.SelectedLoadout.SecondaryId
@@ -646,7 +661,7 @@ local function onSelectLoadoutRequested(player: Player, rawPayload: unknown): ()
 		SecondaryId = secondaryStats.Id,
 		MeleeId = meleeStats.Id,
 		GrenadeId = grenadeStats.Id,
-		Attachments = if typeof(payload.Attachments) == "table" then payload.Attachments else nil,
+		Attachments = ProgressionService.GetEquippedAttachments(player),
 	}
 
 	-- Si la partie n'a pas encore démarré (ou en countdown), on applique immédiatement
@@ -715,6 +730,7 @@ end
 
 local function setupPlayer(player: Player): ()
 	local defaultLoadout = cloneDefaultLoadout()
+	defaultLoadout.Attachments = ProgressionService.GetEquippedAttachments(player)
 	local state: PlayerCombatState = {
 		SelectedLoadout = defaultLoadout,
 		SlotWeapons = {
