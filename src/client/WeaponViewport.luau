@@ -23,9 +23,9 @@ function WeaponViewport.Create(parent: Instance, name: string, position: UDim2, 
 	vp.Size = size
 	vp.BackgroundTransparency = 1
 	vp.BorderSizePixel = 0
-	vp.Ambient = Color3.fromRGB(165, 168, 174)
-	vp.LightColor = Color3.fromRGB(255, 232, 204)
-	vp.LightDirection = Vector3.new(-0.6, -0.75, -0.5)
+	vp.Ambient = Color3.fromRGB(205, 212, 224)
+	vp.LightColor = Color3.fromRGB(255, 248, 236)
+	vp.LightDirection = Vector3.new(-0.55, -0.7, -0.5)
 	vp.Parent = parent
 
 	local cam = Instance.new("Camera")

@@ -168,35 +168,36 @@ local function buildStage(): ()
 	folder.Parent = Workspace
 	stageFolder = folder
 
-	-- Sol béton tactique + caillebotis sombre
-	makePart(folder, "StageFloor", Vector3.new(38, 1, 38), CFrame.new(STAGE_ORIGIN + Vector3.new(0, -0.5, 0)), Color3.fromRGB(28, 30, 34), Enum.Material.Concrete)
-	makePart(folder, "StagePad", Vector3.new(7.5, 0.25, 7.5), CFrame.new(STAGE_ORIGIN + Vector3.new(0.8, 0.12, 0)), Color3.fromRGB(38, 42, 46), Enum.Material.Metal)
-	makePart(folder, "PadAccent", Vector3.new(7.7, 0.08, 0.22), CFrame.new(STAGE_ORIGIN + Vector3.new(0.8, 0.26, -3.75)), Color3.fromRGB(240, 138, 44), Enum.Material.Neon)
+	-- Sol béton clair tactique + podium propre (style Roblox lumineux, jamais noir)
+	makePart(folder, "StageFloor", Vector3.new(44, 1, 44), CFrame.new(STAGE_ORIGIN + Vector3.new(0, -0.5, 0)), Color3.fromRGB(168, 174, 184), Enum.Material.Concrete)
+	makePart(folder, "StagePad", Vector3.new(7.5, 0.25, 7.5), CFrame.new(STAGE_ORIGIN + Vector3.new(0.8, 0.12, 0)), Color3.fromRGB(116, 126, 142), Enum.Material.SmoothPlastic)
+	makePart(folder, "PadAccent", Vector3.new(7.7, 0.1, 0.24), CFrame.new(STAGE_ORIGIN + Vector3.new(0.8, 0.26, -3.75)), Color3.fromRGB(255, 192, 36), Enum.Material.Neon)
 
-	-- Décor militaire en arrière-plan (mur béton ruiné, sacs de sable, caisses de munitions, lueur de braise)
-	makePart(folder, "BackWall_L", Vector3.new(14, 11, 2.2), CFrame.new(STAGE_ORIGIN + Vector3.new(-8.5, 5.5, 9.5)) * CFrame.Angles(0, math.rad(14), 0), Color3.fromRGB(36, 38, 42), Enum.Material.Concrete)
-	makePart(folder, "BackWall_R", Vector3.new(14, 9.5, 2.2), CFrame.new(STAGE_ORIGIN + Vector3.new(9.5, 4.75, 10.5)) * CFrame.Angles(0, math.rad(-16), 0), Color3.fromRGB(32, 34, 38), Enum.Material.Concrete)
-	makePart(folder, "Crate_1", Vector3.new(3.2, 2.2, 2.4), CFrame.new(STAGE_ORIGIN + Vector3.new(-4.8, 1.1, 4.5)) * CFrame.Angles(0, math.rad(22), 0), Color3.fromRGB(64, 68, 56), Enum.Material.Metal)
-	makePart(folder, "Crate_2", Vector3.new(2.4, 1.6, 2.4), CFrame.new(STAGE_ORIGIN + Vector3.new(5.8, 0.8, 4.2)) * CFrame.Angles(0, math.rad(-18), 0), Color3.fromRGB(78, 70, 56), Enum.Material.WoodPlanks)
+	-- Décor tactique lumineux (béton clair, caisses, sacs de sable)
+	makePart(folder, "BackWall_L", Vector3.new(15, 11, 2.2), CFrame.new(STAGE_ORIGIN + Vector3.new(-8.5, 5.5, 9.5)) * CFrame.Angles(0, math.rad(14), 0), Color3.fromRGB(186, 192, 202), Enum.Material.Concrete)
+	makePart(folder, "BackWall_R", Vector3.new(15, 9.5, 2.2), CFrame.new(STAGE_ORIGIN + Vector3.new(9.5, 4.75, 10.5)) * CFrame.Angles(0, math.rad(-16), 0), Color3.fromRGB(174, 182, 194), Enum.Material.Concrete)
+	makePart(folder, "BackStripe", Vector3.new(15.1, 0.55, 2.3), CFrame.new(STAGE_ORIGIN + Vector3.new(-8.5, 2.4, 9.5)) * CFrame.Angles(0, math.rad(14), 0), Color3.fromRGB(255, 192, 36), Enum.Material.SmoothPlastic)
+	makePart(folder, "Crate_1", Vector3.new(3.2, 2.2, 2.4), CFrame.new(STAGE_ORIGIN + Vector3.new(-4.8, 1.1, 4.5)) * CFrame.Angles(0, math.rad(22), 0), Color3.fromRGB(92, 118, 96), Enum.Material.SmoothPlastic)
+	makePart(folder, "Crate_2", Vector3.new(2.4, 1.6, 2.4), CFrame.new(STAGE_ORIGIN + Vector3.new(5.8, 0.8, 4.2)) * CFrame.Angles(0, math.rad(-18), 0), Color3.fromRGB(168, 136, 94), Enum.Material.WoodPlanks)
 
 	-- Sacs de sable à droite
 	for i = 0, 2 do
-		makePart(folder, "Sandbag_" .. tostring(i), Vector3.new(2.2, 0.75, 1.1), CFrame.new(STAGE_ORIGIN + Vector3.new(4.2 + i * 0.3, 0.4 + i * 0.65, 2.6)) * CFrame.Angles(0, math.rad(-24), 0), Color3.fromRGB(132, 118, 92), Enum.Material.Fabric)
+		makePart(folder, "Sandbag_" .. tostring(i), Vector3.new(2.2, 0.75, 1.1), CFrame.new(STAGE_ORIGIN + Vector3.new(4.2 + i * 0.3, 0.4 + i * 0.65, 2.6)) * CFrame.Angles(0, math.rad(-24), 0), Color3.fromRGB(196, 178, 142), Enum.Material.Fabric)
 	end
 
-	-- Éclairage cinématique 3 points (chaud braise à droite + bleu acier à gauche + contre-jour)
-	local warmAnchor = makePart(folder, "WarmLight", Vector3.new(0.5, 0.5, 0.5), CFrame.new(STAGE_ORIGIN + Vector3.new(7.5, 5.5, -2.5)), Color3.fromRGB(255, 145, 55), Enum.Material.Neon, 1)
+	-- Éclairage jour lumineux + léger contre-jour chaud
+	local warmAnchor = makePart(folder, "WarmLight", Vector3.new(0.5, 0.5, 0.5), CFrame.new(STAGE_ORIGIN + Vector3.new(6.5, 7.5, -4.5)), Color3.fromRGB(255, 240, 210), Enum.Material.Neon, 1)
 	local warmLight = Instance.new("PointLight")
-	warmLight.Color = Color3.fromRGB(255, 148, 58)
-	warmLight.Brightness = 3.2
-	warmLight.Range = 28
+	warmLight.Color = Color3.fromRGB(255, 242, 218)
+	warmLight.Brightness = 3.4
+	warmLight.Range = 36
 	warmLight.Parent = warmAnchor
 
-	local coolAnchor = makePart(folder, "CoolLight", Vector3.new(0.5, 0.5, 0.5), CFrame.new(STAGE_ORIGIN + Vector3.new(-6.5, 6.2, -5.5)), Color3.fromRGB(120, 175, 235), Enum.Material.Neon, 1)
+	local coolAnchor = makePart(folder, "CoolLight", Vector3.new(0.5, 0.5, 0.5), CFrame.new(STAGE_ORIGIN + Vector3.new(-6.5, 7.2, -5.5)), Color3.fromRGB(205, 230, 255), Enum.Material.Neon, 1)
 	local coolLight = Instance.new("PointLight")
-	coolLight.Color = Color3.fromRGB(145, 188, 240)
-	coolLight.Brightness = 2.4
-	coolLight.Range = 28
+	coolLight.Color = Color3.fromRGB(215, 236, 255)
+	coolLight.Brightness = 2.8
+	coolLight.Range = 36
 	coolLight.Parent = coolAnchor
 
 	local rimAnchor = makePart(folder, "RimLight", Vector3.new(0.5, 0.5, 0.5), CFrame.new(STAGE_ORIGIN + Vector3.new(0.8, 6.0, 6.0)), Color3.fromRGB(255, 130, 42), Enum.Material.Neon, 1)
@@ -340,10 +341,11 @@ function LobbyScene.StepCamera(dt: number, camera: Camera): ()
 		return
 	end
 	animClock += dt
-	local swayX = math.sin(animClock * 0.45) * 0.32
-	local swayY = math.cos(animClock * 0.35) * 0.14
-	local camPos = STAGE_ORIGIN + Vector3.new(0.2 + swayX, 3.85 + swayY, -9.2)
-	local lookTarget = STAGE_ORIGIN + Vector3.new(0.55, 3.35, 0.2)
+	local swayX = math.sin(animClock * 0.45) * 0.28
+	local swayY = math.cos(animClock * 0.35) * 0.12
+	-- Cadrage façon Arsenal : l'opérateur 3D est bien dégagé sur la moitié droite (colonne gauche libre pour le menu)
+	local camPos = STAGE_ORIGIN + Vector3.new(2.15 + swayX, 3.85 + swayY, -9.4)
+	local lookTarget = STAGE_ORIGIN + Vector3.new(2.25, 3.35, 0.2)
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = 46
 	camera.CFrame = CFrame.lookAt(camPos, lookTarget)

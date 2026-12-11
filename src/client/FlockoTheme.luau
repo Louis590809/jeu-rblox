@@ -1,58 +1,74 @@
 --!strict
 
+local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local FlockoTheme = {
 	GameTitle = "FLOKO WAR",
-	GameSubtitle = "MILITARY SHOOTER",
+	GameSubtitle = "SHOOTER ROBLOX",
 
 	Fonts = {
-		Display = Enum.Font.Oswald,
-		Mono = Enum.Font.BuilderSansBold,
-		Body = Enum.Font.BuilderSansMedium,
+		Display = Enum.Font.FredokaOne,
 		Bold = Enum.Font.BuilderSansExtraBold,
-	},
-
-	FontFaces = {
-		Display = Font.new("rbxasset://fonts/families/Oswald.json", Enum.FontWeight.Bold),
-		SemiBold = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.SemiBold),
-		Bold = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold),
-		ExtraBold = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.ExtraBold),
+		Body = Enum.Font.BuilderSansBold,
+		Mono = Enum.Font.BuilderSansExtraBold,
 	},
 
 	Colors = {
-		BgDark = Color3.fromRGB(13, 15, 18),
-		BgPanel = Color3.fromRGB(20, 23, 28),
-		BgElevated = Color3.fromRGB(30, 35, 42),
-		BgHover = Color3.fromRGB(38, 44, 52),
-		BgRowAlt = Color3.fromRGB(17, 20, 24),
+		-- Surfaces lumineuses style Roblox moderne (zéro boîte noire terne)
+		SurfaceLight = Color3.fromRGB(248, 250, 254),
+		SurfaceCream = Color3.fromRGB(236, 241, 249),
+		SurfaceSoft = Color3.fromRGB(221, 228, 240),
+		SurfaceHover = Color3.fromRGB(255, 255, 255),
+		SurfaceDepth = Color3.fromRGB(182, 192, 212),
 
-		Border = Color3.fromRGB(70, 78, 88),
-		BorderStrong = Color3.fromRGB(122, 132, 144),
-		Specular = Color3.fromRGB(255, 255, 255),
+		-- Encre & lisibilité maximale
+		Ink = Color3.fromRGB(22, 27, 40),
+		InkMuted = Color3.fromRGB(78, 89, 112),
+		InkSoft = Color3.fromRGB(118, 130, 152),
+		TextOnDark = Color3.fromRGB(255, 255, 255),
+		TextOnDarkMuted = Color3.fromRGB(226, 234, 246),
+		Border = Color3.fromRGB(190, 200, 218),
 
-		Accent = Color3.fromRGB(240, 138, 44), -- Braise orange FLOKO WAR
-		AccentBright = Color3.fromRGB(255, 162, 68),
-		AccentSand = Color3.fromRGB(210, 192, 154),
-		AccentDim = Color3.fromRGB(156, 86, 26),
+		-- Accents vifs FLOKO WAR (Hybride Arsenal / Hypershot / Tactique)
+		PlayGreen = Color3.fromRGB(46, 208, 102),
+		PlayGreenBright = Color3.fromRGB(72, 226, 126),
+		PlayGreenDark = Color3.fromRGB(24, 144, 68),
 
-		TextPrimary = Color3.fromRGB(246, 246, 244),
-		TextSecondary = Color3.fromRGB(178, 184, 192),
-		TextMuted = Color3.fromRGB(118, 126, 136),
+		Accent = Color3.fromRGB(255, 192, 36), -- Jaune-Or vif actif
+		AccentBright = Color3.fromRGB(255, 216, 84),
+		AccentDark = Color3.fromRGB(196, 130, 12),
 
-		HealthOk = Color3.fromRGB(124, 214, 146),
-		HealthWarn = Color3.fromRGB(242, 174, 54),
-		Danger = Color3.fromRGB(232, 68, 62),
-		CoinGold = Color3.fromRGB(250, 204, 72),
+		AccentOrange = Color3.fromRGB(248, 126, 36), -- Braise FLOKO WAR
+		AccentOrangeBright = Color3.fromRGB(255, 154, 66),
+		AccentOrangeDark = Color3.fromRGB(184, 80, 14),
 
-		TeamTaskForce = Color3.fromRGB(82, 164, 238),
-		TeamOpFor = Color3.fromRGB(232, 82, 72),
-		TeamFFA = Color3.fromRGB(240, 138, 44),
+		HealthOk = Color3.fromRGB(52, 216, 104),
+		HealthOkDark = Color3.fromRGB(28, 150, 68),
+		HealthWarn = Color3.fromRGB(255, 190, 38),
+		Danger = Color3.fromRGB(242, 68, 76),
+		DangerBright = Color3.fromRGB(255, 96, 102),
+		DangerDark = Color3.fromRGB(174, 34, 44),
+		CoinGold = Color3.fromRGB(255, 196, 28),
+
+		TeamTaskForce = Color3.fromRGB(46, 148, 255),
+		TeamTaskForceBright = Color3.fromRGB(82, 174, 255),
+		TeamTaskForceDark = Color3.fromRGB(22, 94, 188),
+
+		TeamOpFor = Color3.fromRGB(242, 70, 78),
+		TeamOpForBright = Color3.fromRGB(255, 98, 106),
+		TeamOpForDark = Color3.fromRGB(172, 34, 44),
+
+		TeamFFA = Color3.fromRGB(255, 172, 32),
+		TeamFFADark = Color3.fromRGB(190, 114, 12),
+
+		-- Fond doux des viewports 3D (clair, jamais noir)
+		ViewportBg = Color3.fromRGB(226, 234, 246),
+		ViewportActiveBg = Color3.fromRGB(255, 248, 224),
 	},
 }
 
--- Majuscules françaises propres (corrige le bug Luau string.upper sur les accents UTF-8)
 local frenchAccentMap: { { string } } = {
 	{ "é", "É" },
 	{ "è", "È" },
@@ -80,6 +96,44 @@ function FlockoTheme.UpperFR(text: string): string
 	return result
 end
 
+-- Hauteur sûre sous les boutons natifs Roblox (haut-gauche) pour éviter tout chevauchement
+function FlockoTheme.GetTopbarSafeY(extraPadding: number?): number
+	local insetTopLeft = GuiService:GetGuiInset()
+	local baseInset = math.max(insetTopLeft.Y, 58)
+	return baseInset + (extraPadding or 10)
+end
+
+function FlockoTheme.AddCorner(parent: Instance, radiusPx: number): UICorner
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, radiusPx)
+	corner.Parent = parent
+	return corner
+end
+
+function FlockoTheme.AddPillCorner(parent: Instance): UICorner
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = parent
+	return corner
+end
+
+function FlockoTheme.AddStroke(
+	parent: Instance,
+	thickness: number,
+	color: Color3?,
+	transparency: number?,
+	applyMode: Enum.ApplyStrokeMode?
+): UIStroke
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = thickness
+	stroke.Color = color or FlockoTheme.Colors.Ink
+	stroke.Transparency = if transparency ~= nil then transparency else 0
+	stroke.ApplyStrokeMode = applyMode or Enum.ApplyStrokeMode.Border
+	stroke.LineJoinMode = Enum.LineJoinMode.Round
+	stroke.Parent = parent
+	return stroke
+end
+
 function FlockoTheme.MakeLabel(
 	parent: Instance,
 	text: string,
@@ -100,176 +154,315 @@ function FlockoTheme.MakeLabel(
 	return label
 end
 
--- Surface tactique unifiée : verre fumé mat + léger relief vertical + liseré fin (style pro FPS)
-function FlockoTheme.StyleSurface(
-	frame: GuiObject,
-	transparency: number?,
-	borderColor: Color3?,
-	borderTransparency: number?
-): UIStroke
-	frame.BackgroundColor3 = FlockoTheme.Colors.BgPanel
-	frame.BackgroundTransparency = if transparency ~= nil then transparency else 0.16
-	frame.BorderSizePixel = 0
+-- Texte style Roblox direct sur la 3D (contour sombre épais, lisible sans boîte noire)
+function FlockoTheme.MakeOutlinedLabel(
+	parent: Instance,
+	text: string,
+	font: Enum.Font,
+	sizePx: number,
+	color: Color3,
+	alignX: Enum.TextXAlignment?,
+	strokeThickness: number?,
+	strokeColor: Color3?
+): TextLabel
+	local label = FlockoTheme.MakeLabel(parent, text, font, sizePx, color, alignX)
+	FlockoTheme.AddStroke(
+		label,
+		strokeThickness or 2.6,
+		strokeColor or FlockoTheme.Colors.Ink,
+		0.05,
+		Enum.ApplyStrokeMode.Contextual
+	)
+	return label
+end
+
+-- Carte lumineuse tactile Roblox : fond clair + reflet subtil + contour encre + relief 3D en bas
+export type RobloxCardRefs = {
+	Face: Frame,
+	Stroke: UIStroke,
+	Depth: Frame,
+}
+
+function FlockoTheme.StyleCard(
+	container: GuiObject,
+	faceColor: Color3?,
+	depthColor: Color3?,
+	cornerRadius: number?,
+	strokeThickness: number?,
+	depthPx: number?
+): RobloxCardRefs
+	local radius = cornerRadius or 12
+	local depthH = if depthPx ~= nil then depthPx else 4
+	local resolvedFace = faceColor or FlockoTheme.Colors.SurfaceLight
+	local resolvedDepth = depthColor or FlockoTheme.Colors.SurfaceDepth
+
+	container.BackgroundColor3 = resolvedDepth
+	container.BackgroundTransparency = 0
+	container.BorderSizePixel = 0
+	FlockoTheme.AddCorner(container, radius)
+	local stroke = FlockoTheme.AddStroke(
+		container,
+		strokeThickness or 2.5,
+		FlockoTheme.Colors.Ink,
+		0,
+		Enum.ApplyStrokeMode.Border
+	)
+
+	local face = Instance.new("Frame")
+	face.Name = "CardFace"
+	face.Position = UDim2.fromOffset(0, 0)
+	face.Size = UDim2.new(1, 0, 1, -depthH)
+	face.BackgroundColor3 = resolvedFace
+	face.BorderSizePixel = 0
+	face.ClipsDescendants = true
+	face.ZIndex = container.ZIndex
+	face.Parent = container
+	FlockoTheme.AddCorner(face, math.max(2, radius - 1))
 
 	local grad = Instance.new("UIGradient")
 	grad.Rotation = 90
 	grad.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(195, 202, 212)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(238, 242, 248)),
+	})
+	grad.Parent = face
+
+	return {
+		Face = face,
+		Stroke = stroke,
+		Depth = container :: Frame,
+	}
+end
+
+-- Version légère sur un Frame directement (sans enfant Face, pratique pour les barres & pilules)
+function FlockoTheme.StylePill(
+	frame: GuiObject,
+	bgColor: Color3?,
+	cornerRadius: number?,
+	strokeThickness: number?,
+	strokeColor: Color3?,
+	transparency: number?
+): UIStroke
+	frame.BackgroundColor3 = bgColor or FlockoTheme.Colors.SurfaceLight
+	frame.BackgroundTransparency = if transparency ~= nil then transparency else 0
+	frame.BorderSizePixel = 0
+	if cornerRadius == nil then
+		FlockoTheme.AddPillCorner(frame)
+	elseif cornerRadius > 0 then
+		FlockoTheme.AddCorner(frame, cornerRadius)
+	end
+
+	local grad = Instance.new("UIGradient")
+	grad.Rotation = 90
+	grad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(228, 234, 244)),
 	})
 	grad.Parent = frame
 
-	local stroke = Instance.new("UIStroke")
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Thickness = 1
-	stroke.Color = borderColor or FlockoTheme.Colors.Specular
-	stroke.Transparency = borderTransparency or 0.86
-	stroke.Parent = frame
-	return stroke
+	return FlockoTheme.AddStroke(
+		frame,
+		strokeThickness or 2.5,
+		strokeColor or FlockoTheme.Colors.Ink,
+		0,
+		Enum.ApplyStrokeMode.Border
+	)
 end
 
-export type ProButtonStyle = {
+export type ButtonVariant = "Play" | "Primary" | "Orange" | "Neutral" | "TeamBlue" | "TeamRed" | "Danger"
+
+export type RobloxButtonStyle = {
+	Face: Frame,
 	Stroke: UIStroke,
-	AccentBar: Frame?,
 	SetActive: (active: boolean) -> (),
+	SetColors: (faceColor: Color3, hoverColor: Color3, depthColor: Color3) -> (),
 }
 
--- Bouton unifié FLOKO WAR utilisé partout (Lobby, Modes, Arsenal, Skins) avec hover fluide TweenService
+local function resolveVariantPalette(variant: ButtonVariant): (Color3, Color3, Color3, Color3, Color3, Color3)
+	local C = FlockoTheme.Colors
+	if variant == "Play" then
+		return C.PlayGreen, C.PlayGreenBright, C.PlayGreenDark, C.PlayGreenBright, C.PlayGreenDark, C.Ink
+	elseif variant == "Primary" then
+		return C.Accent, C.AccentBright, C.AccentDark, C.AccentBright, C.AccentDark, C.Ink
+	elseif variant == "Orange" then
+		return C.AccentOrange, C.AccentOrangeBright, C.AccentOrangeDark, C.AccentOrangeBright, C.AccentOrangeDark, C.Ink
+	elseif variant == "TeamBlue" then
+		return C.TeamTaskForce, C.TeamTaskForceBright, C.TeamTaskForceDark, C.TeamTaskForceBright, C.TeamTaskForceDark, C.Ink
+	elseif variant == "TeamRed" then
+		return C.TeamOpFor, C.TeamOpForBright, C.TeamOpForDark, C.TeamOpForBright, C.TeamOpForDark, C.Ink
+	elseif variant == "Danger" then
+		return C.Danger, C.DangerBright, C.DangerDark, C.DangerBright, C.DangerDark, C.Ink
+	end
+	-- Neutral (surface claire blanche/crème, s'allume en jaune-or quand actif)
+	return C.SurfaceLight, C.SurfaceHover, C.SurfaceDepth, C.Accent, C.AccentDark, C.Ink
+end
+
+-- Bouton 3D tactile style Roblox : base en relief, face brillante, léger rebond au survol et enfoncement au clic
 function FlockoTheme.StyleButton(
 	btn: TextButton,
-	variant: "Default" | "Primary" | "Tab",
-	accentSide: ("Left" | "Bottom" | "Top")?
-): ProButtonStyle
+	variant: ButtonVariant,
+	cornerRadius: number?,
+	depthPx: number?
+): RobloxButtonStyle
 	btn.AutoButtonColor = false
 	btn.BorderSizePixel = 0
 
-	local isPrimary = (variant == "Primary")
-	local isTab = (variant == "Tab")
+	local radius = cornerRadius or 11
+	local depthH = if depthPx ~= nil then depthPx else 4
+	local baseFace, hoverFace, baseDepth, activeFace, activeDepth, strokeCol = resolveVariantPalette(variant)
+	local isNeutral = (variant == "Neutral")
 
-	local baseBg = if isPrimary
-		then FlockoTheme.Colors.Accent
-		elseif isTab then FlockoTheme.Colors.BgDark
-		else FlockoTheme.Colors.BgPanel
-	local hoverBg = if isPrimary
-		then FlockoTheme.Colors.AccentBright
-		elseif isTab then FlockoTheme.Colors.BgElevated
-		else FlockoTheme.Colors.BgHover
-	local activeBg = if isPrimary
-		then FlockoTheme.Colors.Accent
-		else FlockoTheme.Colors.BgElevated
+	btn.BackgroundColor3 = baseDepth
+	btn.BackgroundTransparency = 0
+	FlockoTheme.AddCorner(btn, radius)
+	local stroke = FlockoTheme.AddStroke(btn, 2.5, strokeCol, 0, Enum.ApplyStrokeMode.Border)
 
-	btn.BackgroundColor3 = baseBg
-	btn.BackgroundTransparency = if isPrimary then 0 elseif isTab then 0.55 else 0.18
+	-- Face 3D placée en ZIndex inférieur au texte du bouton (ou conteneur dédié)
+	local face = Instance.new("Frame")
+	face.Name = "ButtonFace"
+	face.Position = UDim2.fromOffset(0, 0)
+	face.Size = UDim2.new(1, 0, 1, -depthH)
+	face.BackgroundColor3 = baseFace
+	face.BorderSizePixel = 0
+	face.ZIndex = btn.ZIndex
+	face.Parent = btn
+	FlockoTheme.AddCorner(face, math.max(2, radius - 1))
 
-	if isPrimary then
-		local grad = Instance.new("UIGradient")
-		grad.Rotation = 90
-		grad.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(215, 198, 180)),
-		})
-		grad.Parent = btn
-	end
+	local gloss = Instance.new("Frame")
+	gloss.Name = "TopGloss"
+	gloss.Position = UDim2.fromOffset(6, 3)
+	gloss.Size = UDim2.new(1, -12, 0, 4)
+	gloss.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	gloss.BackgroundTransparency = if isNeutral then 0.5 else 0.62
+	gloss.BorderSizePixel = 0
+	gloss.ZIndex = face.ZIndex
+	gloss.Parent = face
+	FlockoTheme.AddPillCorner(gloss)
 
-	local stroke = Instance.new("UIStroke")
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Thickness = 1
-	stroke.Color = if isPrimary then FlockoTheme.Colors.AccentBright else FlockoTheme.Colors.Specular
-	stroke.Transparency = if isPrimary then 0.35 elseif isTab then 1 else 0.86
-	stroke.Parent = btn
+	local grad = Instance.new("UIGradient")
+	grad.Rotation = 90
+	grad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(228, 232, 240)),
+	})
+	grad.Parent = face
 
-	local accentBar: Frame? = nil
-	if accentSide ~= nil then
-		accentBar = FlockoTheme.AddAccentBar(btn, accentSide, 3, FlockoTheme.Colors.Accent)
-		if accentBar ~= nil then
-			accentBar.Visible = isPrimary
+	-- Si le TextButton porte un texte direct, on le transfère dans un label centré au-dessus de la face
+	local directLabel: TextLabel? = nil
+	if btn.Text ~= "" then
+		local originalText = btn.Text
+		local originalFont = btn.Font
+		local originalSize = btn.TextSize
+		local originalColor = btn.TextColor3
+		local originalAlign = btn.TextXAlignment
+		btn.Text = ""
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = "ButtonLabel"
+		lbl.BackgroundTransparency = 1
+		lbl.BorderSizePixel = 0
+		lbl.Position = UDim2.fromOffset(0, 0)
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.Text = originalText
+		lbl.Font = originalFont
+		lbl.TextSize = originalSize
+		lbl.TextColor3 = originalColor
+		lbl.TextXAlignment = originalAlign
+		lbl.ZIndex = face.ZIndex + 1
+		lbl.Parent = face
+
+		if originalColor == FlockoTheme.Colors.TextOnDark then
+			FlockoTheme.AddStroke(lbl, 2.2, FlockoTheme.Colors.Ink, 0.08, Enum.ApplyStrokeMode.Contextual)
 		end
+
+		directLabel = lbl
 	end
 
 	local isActiveState = false
-	local hoverTweenInfo = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local isHovered = false
+	local fastTween = TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+	local function refreshVisual(): ()
+		local targetFace = if isActiveState then activeFace elseif isHovered then hoverFace else baseFace
+		local targetDepth = if isActiveState then activeDepth else baseDepth
+		TweenService:Create(face, fastTween, {
+			BackgroundColor3 = targetFace,
+			Position = UDim2.fromOffset(0, 0),
+			Size = UDim2.new(1, 0, 1, -depthH),
+		}):Play()
+		TweenService:Create(btn, fastTween, {
+			BackgroundColor3 = targetDepth,
+		}):Play()
+	end
 
 	btn.MouseEnter:Connect(function()
-		TweenService:Create(btn, hoverTweenInfo, {
-			BackgroundColor3 = hoverBg,
-			BackgroundTransparency = if isPrimary then 0 elseif isTab then 0.25 else 0.08,
-		}):Play()
-		if not isTab then
-			TweenService:Create(stroke, hoverTweenInfo, {
-				Color = FlockoTheme.Colors.Accent,
-				Transparency = 0.25,
-			}):Play()
-		end
+		isHovered = true
+		refreshVisual()
 	end)
 
 	btn.MouseLeave:Connect(function()
-		local targetBg = if isActiveState then activeBg else baseBg
-		local targetTrans = if isPrimary then 0 elseif isTab then (if isActiveState then 0.25 else 0.55) else (if isActiveState then 0.08 else 0.18)
-		TweenService:Create(btn, hoverTweenInfo, {
-			BackgroundColor3 = targetBg,
-			BackgroundTransparency = targetTrans,
+		isHovered = false
+		refreshVisual()
+	end)
+
+	btn.MouseButton1Down:Connect(function()
+		local pressShift = math.max(1, depthH - 1)
+		TweenService:Create(face, TweenInfo.new(0.06, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Position = UDim2.fromOffset(0, pressShift),
+			Size = UDim2.new(1, 0, 1, -depthH),
 		}):Play()
-		if not isTab then
-			TweenService:Create(stroke, hoverTweenInfo, {
-				Color = if isActiveState or isPrimary then FlockoTheme.Colors.Accent else FlockoTheme.Colors.Specular,
-				Transparency = if isActiveState then 0.2 elseif isPrimary then 0.35 else 0.86,
-			}):Play()
-		end
+	end)
+
+	btn.MouseButton1Up:Connect(function()
+		refreshVisual()
 	end)
 
 	local function setActive(active: boolean): ()
 		isActiveState = active
-		if not isPrimary then
-			btn.BackgroundColor3 = if active then activeBg else baseBg
-			btn.BackgroundTransparency = if isTab then (if active then 0.25 else 0.65) else (if active then 0.06 else 0.20)
-			if not isTab then
-				stroke.Color = if active then FlockoTheme.Colors.Accent else FlockoTheme.Colors.Specular
-				stroke.Transparency = if active then 0.18 else 0.86
-			end
-		end
-		if accentBar ~= nil then
-			accentBar.Visible = active or isPrimary
-			accentBar.BackgroundColor3 = FlockoTheme.Colors.Accent
-		end
+		refreshVisual()
+	end
+
+	local function setColors(newFace: Color3, newHover: Color3, newDepth: Color3): ()
+		baseFace = newFace
+		hoverFace = newHover
+		baseDepth = newDepth
+		activeFace = newHover
+		activeDepth = newDepth
+		refreshVisual()
 	end
 
 	return {
+		Face = face,
 		Stroke = stroke,
-		AccentBar = accentBar,
 		SetActive = setActive,
+		SetColors = setColors,
 	}
 end
 
-function FlockoTheme.AddAccentBar(
-	parent: Instance,
-	side: "Left" | "Right" | "Top" | "Bottom",
-	thickness: number,
-	color: Color3
-): Frame
-	local bar = Instance.new("Frame")
-	bar.Name = "Accent_" .. side
-	bar.BorderSizePixel = 0
-	bar.BackgroundColor3 = color
-	bar.ZIndex = 4
-
-	if side == "Left" then
-		bar.Position = UDim2.fromScale(0, 0)
-		bar.Size = UDim2.new(0, thickness, 1, 0)
-	elseif side == "Right" then
-		bar.AnchorPoint = Vector2.new(1, 0)
-		bar.Position = UDim2.fromScale(1, 0)
-		bar.Size = UDim2.new(0, thickness, 1, 0)
-	elseif side == "Top" then
-		bar.Position = UDim2.fromScale(0, 0)
-		bar.Size = UDim2.new(1, 0, 0, thickness)
-	else
-		bar.AnchorPoint = Vector2.new(0, 1)
-		bar.Position = UDim2.fromScale(0, 1)
-		bar.Size = UDim2.new(1, 0, 0, thickness)
+function FlockoTheme.SetButtonLabelText(btn: TextButton, text: string, color: Color3?): ()
+	local face = btn:FindFirstChild("ButtonFace")
+	if face ~= nil then
+		local lbl = face:FindFirstChild("ButtonLabel")
+		if lbl ~= nil and lbl:IsA("TextLabel") then
+			lbl.Text = text
+			if color ~= nil then
+				lbl.TextColor3 = color
+				local existingStroke = lbl:FindFirstChildOfClass("UIStroke")
+				if color == FlockoTheme.Colors.TextOnDark then
+					if existingStroke == nil then
+						FlockoTheme.AddStroke(lbl, 2.2, FlockoTheme.Colors.Ink, 0.08, Enum.ApplyStrokeMode.Contextual)
+					end
+				elseif existingStroke ~= nil then
+					existingStroke:Destroy()
+				end
+			end
+			return
+		end
 	end
-
-	bar.Parent = parent
-	return bar
+	btn.Text = text
+	if color ~= nil then
+		btn.TextColor3 = color
+	end
 end
 
 function FlockoTheme.AddHairline(
@@ -285,66 +478,53 @@ function FlockoTheme.AddHairline(
 	line.Size = size
 	line.BorderSizePixel = 0
 	line.BackgroundColor3 = color or FlockoTheme.Colors.Border
-	line.BackgroundTransparency = transparency or 0.45
+	line.BackgroundTransparency = if transparency ~= nil then transparency else 0.25
 	line.Parent = parent
 	return line
 end
 
-function FlockoTheme.AddFadeGradient(parent: GuiObject, direction: "LeftToRight" | "RightToLeft"): UIGradient
-	local grad = Instance.new("UIGradient")
-	if direction == "LeftToRight" then
-		grad.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.20),
-			NumberSequenceKeypoint.new(0.65, 0.45),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-	else
-		grad.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.35, 0.45),
-			NumberSequenceKeypoint.new(1, 0.20),
-		})
-	end
-	grad.Parent = parent
-	return grad
-end
+-- Micro-animation "juicy" style Roblox (compatible avec ResponsiveScale sans conflit de double UIScale)
+function FlockoTheme.PopScale(guiObject: Instance, peakScale: number?, duration: number?): ()
+	local peak = peakScale or 1.14
+	local dur = duration or 0.16
 
-function FlockoTheme.AddBrackets(
-	parent: Instance,
-	color: Color3,
-	armLen: number,
-	thickness: number,
-	transparency: number?
-): ()
-	local alpha = transparency or 0.25
-
-	local function makeSeg(anchorX: number, anchorY: number, posX: number, posY: number, w: number, h: number): ()
-		local seg = Instance.new("Frame")
-		seg.Name = "Bracket"
-		seg.AnchorPoint = Vector2.new(anchorX, anchorY)
-		seg.Position = UDim2.fromScale(posX, posY)
-		seg.Size = UDim2.fromOffset(w, h)
-		seg.BackgroundColor3 = color
-		seg.BackgroundTransparency = alpha
-		seg.BorderSizePixel = 0
-		seg.ZIndex = 5
-		seg.Parent = parent
+	local respScale = guiObject:FindFirstChild("ResponsiveScale")
+	if respScale ~= nil and respScale:IsA("UIScale") then
+		local baseAttr = respScale:GetAttribute("BaseScale")
+		local baseScale = if typeof(baseAttr) == "number" then baseAttr else respScale.Scale
+		respScale.Scale = baseScale * peak
+		TweenService:Create(
+			respScale,
+			TweenInfo.new(dur, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+			{ Scale = baseScale }
+		):Play()
+		return
 	end
 
-	makeSeg(0, 0, 0, 0, armLen, thickness)
-	makeSeg(0, 0, 0, 0, thickness, armLen)
-	makeSeg(1, 0, 1, 0, armLen, thickness)
-	makeSeg(1, 0, 1, 0, thickness, armLen)
-	makeSeg(0, 1, 0, 1, armLen, thickness)
-	makeSeg(0, 1, 0, 1, thickness, armLen)
-	makeSeg(1, 1, 1, 1, armLen, thickness)
-	makeSeg(1, 1, 1, 1, thickness, armLen)
+	local scaleObj = guiObject:FindFirstChild("PopScale") :: UIScale?
+	if scaleObj == nil then
+		local created = Instance.new("UIScale")
+		created.Name = "PopScale"
+		created.Scale = 1
+		created.Parent = guiObject
+		scaleObj = created
+	end
+	if scaleObj == nil then
+		return
+	end
+	scaleObj.Scale = peak
+	TweenService:Create(
+		scaleObj,
+		TweenInfo.new(dur, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+		{ Scale = 1 }
+	):Play()
 end
 
 function FlockoTheme.AttachResponsiveScale(root: Instance): UIScale
 	local uiScale = Instance.new("UIScale")
 	uiScale.Name = "ResponsiveScale"
 	uiScale.Scale = 1
+	uiScale:SetAttribute("BaseScale", 1)
 	uiScale.Parent = root
 
 	local viewportConn: RBXScriptConnection? = nil
@@ -354,8 +534,9 @@ function FlockoTheme.AttachResponsiveScale(root: Instance): UIScale
 		if vp.X <= 0 or vp.Y <= 0 then
 			return
 		end
-		local scale = math.min(vp.X / 1366, vp.Y / 768)
-		uiScale.Scale = math.clamp(scale, 0.68, 1.15)
+		local scale = math.clamp(math.min(vp.X / 1366, vp.Y / 768), 0.70, 1.15)
+		uiScale:SetAttribute("BaseScale", scale)
+		uiScale.Scale = scale
 	end
 
 	local function bindCamera(camera: Camera?): ()

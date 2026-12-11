@@ -36,7 +36,7 @@ Quand on veut que l'agent IA implémente des idées, il suffit de lui dire :
 
 ## Interface (HUD), Effets visuels & Sons
 <!-- Exemples : sons de tir/rechargement/hitmarker, killcam, minimap, menu de sélection de classe, animations -->
-- [ ] [Références HUD] Dossier [`idees-hud/`](./idees-hud/) créé le 11/12/2026 avec 12 captures de jeux Roblox (*Hypershot*, *Arsenal* et FPS tactique) pour s'en inspirer et concevoir notre propre HUD style Roblox (plus lisible, coloré et sans carrés sombres vides : textes contourés, icônes/silhouettes d'armes, boutons en relief, barre de vie claire, menus d'arsenal/tenues/équipes).
+- [x] [Références HUD] Dossier [`idees-hud/`](./idees-hud/) créé le 11/12/2026 avec 12 captures de jeux Roblox (*Hypershot*, *Arsenal* et FPS tactique) pour s'en inspirer et concevoir notre propre HUD style Roblox *(Refonte Hybride Roblox Pro appliquée : thème lumineux avec relief 3D, score + killfeed en haut à droite hors boutons Roblox, avatar + barre de vie à traînée en bas à gauche, pile d'armes 3D en bas à droite, lobby façon Arsenal, grille Arsenal 3D et sélection d'équipe en losanges)*
 - [x] Refaire le modele des armes et créer des catégories, pompe, pistolet mitrailleur, pistolets, grenades, intégrations de skins 
 - [] Faire une annimation de mort, comme dans call of duty ou autre jeu de fps, un écran qui s'assombrit avec des taches de sang autour de l'écran comme une vignette.
 
